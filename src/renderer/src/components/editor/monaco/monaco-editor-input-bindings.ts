@@ -20,6 +20,7 @@ import {
   type MonacoMarkdownSelectionAnnotationTarget
 } from '../markdown-source-tools/monaco/monaco-markdown-selection-annotation'
 import { handleMonacoLargeTextPaste, MONACO_PASTE_MAX_BYTES } from './monaco-large-text-paste'
+import { installMonacoBreakpointGlyphs } from './monaco-breakpoint-glyphs'
 import type { MarkdownCommentPopoverState } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import type { MonacoEditorPropsRef } from './monaco-editor-mount-params'
 import {
@@ -32,6 +33,7 @@ import {
 type MonacoEditorInputBindingsParams = {
   editorInstance: editor.IStandaloneCodeEditor
   worktreeId: string | undefined
+  filePath: string
   editorContainerRef: MutableRefObject<HTMLDivElement | null>
   propsRef: MonacoEditorPropsRef
   readOnlyRef: MutableRefObject<boolean>
@@ -50,6 +52,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   const {
     editorInstance,
     worktreeId,
+    filePath,
     editorContainerRef,
     propsRef,
     readOnlyRef,
@@ -60,6 +63,11 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   } = params
 
   const editorDomNode = editorInstance.getContainerDomNode()
+  const disposeBreakpointGlyphs = installMonacoBreakpointGlyphs(
+    editorInstance,
+    worktreeId,
+    filePath
+  )
   const pasteCaptureNode = editorContainerRef.current ?? editorDomNode
   const cleanupSaveShortcut = installEditorSaveShortcut(editorDomNode, () => {
     const value = editorInstance.getValue()
@@ -267,6 +275,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       findUsagesAction.dispose()
       goToSpringBeanAction.dispose()
       fileSymbolsAction.dispose()
+      disposeBreakpointGlyphs()
     }
   }
 }

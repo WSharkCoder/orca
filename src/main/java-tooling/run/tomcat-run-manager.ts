@@ -1,0 +1,202 @@
+import path from 'node:path'
+import type { ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
+import {
+  signalProcessTree,
+  forceTerminateProcessTree
+} from '@orca/process-host/process-tree-termination'
+import type { MavenProjectModel } from '../../../shared/java-tooling/maven/maven-project-model'
+import type {
+  JavaRunConfiguration,
+  JavaRunLogEvent,
+  JavaRunMode,
+  JavaRunStatus
+} from '../../../shared/java-tooling/run/java-run-configuration'
+import { packageMavenArtifacts, resolveMavenProgram } from '../maven/maven-process'
+import { prepareTomcatBase } from './tomcat-base'
+
+type RunCallbacks = {
+  onLog: (event: JavaRunLogEvent) => void
+  onStatus: (status: JavaRunStatus) => void
+}
+
+type Session = {
+  child: ChildProcess
+  mode: JavaRunMode
+  status: JavaRunStatus
+  stopping: boolean
+  startupTimer: ReturnType<typeof setTimeout> | null
+}
+
+const IDLE_STATUS: JavaRunStatus = { state: 'idle', mode: null }
+
+function statusFor(config: JavaRunConfiguration, mode: JavaRunMode): JavaRunStatus {
+  return {
+    state: 'starting',
+    mode,
+    url: `http://localhost:${config.httpPort}${config.contextPath === '/' ? '/' : config.contextPath}`,
+    debugPort: mode === 'debug' ? config.debugPort : undefined
+  }
+}
+
+function debugAgent(port: number): string {
+  return `-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:${port}`
+}
+
+export class TomcatRunManager {
+  private readonly sessions = new Map<string, Session>()
+
+  status(worktreeId: string): JavaRunStatus {
+    return this.sessions.get(worktreeId)?.status ?? IDLE_STATUS
+  }
+
+  async start(
+    worktreeId: string,
+    rootPath: string,
+    config: JavaRunConfiguration,
+    model: MavenProjectModel,
+    mode: JavaRunMode,
+    callbacks: RunCallbacks
+  ): Promise<JavaRunStatus> {
+    if (this.sessions.has(worktreeId)) {
+      throw new Error('A Tomcat run is already active for this workspace.')
+    }
+    const publish = (status: JavaRunStatus): void => {
+      const session = this.sessions.get(worktreeId)
+      if (session) {
+        session.status = status
+      }
+      callbacks.onStatus(status)
+    }
+    const log = (stream: JavaRunLogEvent['stream'], text: string): void => {
+      callbacks.onLog({ worktreeId, stream, text })
+    }
+
+    publish({ state: 'building', mode, message: 'Building WAR with Maven…' })
+    const program = await resolveMavenProgram(rootPath)
+    const build = await packageMavenArtifacts(program, model.pomPath)
+    if (build.code !== 0) {
+      const failed: JavaRunStatus = {
+        state: 'failed',
+        mode,
+        message: build.stderr.trim() || build.stdout.trim() || 'Maven build failed.'
+      }
+      publish(failed)
+      return failed
+    }
+
+    const prepared = await prepareTomcatBase(worktreeId, config, model)
+    const javaOpts = [
+      process.env.JAVA_OPTS ?? '',
+      config.vmOptions,
+      mode === 'debug' ? debugAgent(config.debugPort) : ''
+    ]
+      .filter((value) => value.trim().length > 0)
+      .join(' ')
+    const programName = path.join(
+      prepared.home,
+      'bin',
+      process.platform === 'win32' ? 'catalina.bat' : 'catalina.sh'
+    )
+    const child = spawnProcess({
+      program: programName,
+      args: ['run'],
+      cwd: prepared.home,
+      env: {
+        ...process.env,
+        CATALINA_HOME: prepared.home,
+        CATALINA_BASE: prepared.base,
+        CATALINA_TMPDIR: path.join(prepared.base, 'temp'),
+        JAVA_OPTS: javaOpts
+      },
+      detached: process.platform !== 'win32'
+    })
+    const session: Session = {
+      child,
+      mode,
+      status: statusFor(config, mode),
+      stopping: false,
+      startupTimer: null
+    }
+    this.sessions.set(worktreeId, session)
+    publish(session.status)
+    log('status', `Deployed ${path.basename(prepared.warPath)} to ${session.status.url}`)
+
+    const markRunning = (): void => {
+      if (session.status.state !== 'starting') {
+        return
+      }
+      if (session.startupTimer) {
+        clearTimeout(session.startupTimer)
+        session.startupTimer = null
+      }
+      publish({ ...session.status, state: 'running', message: undefined })
+    }
+    const onOutput =
+      (stream: 'stdout' | 'stderr') =>
+      (chunk: Buffer | string): void => {
+        const text = chunk.toString()
+        log(stream, text)
+        if (
+          /Server startup in|Tomcat started on port|org\.apache\.catalina\.startup\.Catalina\.start/.test(
+            text
+          )
+        ) {
+          markRunning()
+        }
+      }
+    child.stdout?.on('data', onOutput('stdout'))
+    child.stderr?.on('data', onOutput('stderr'))
+    child.on('error', (error) => {
+      publish({ ...session.status, state: 'failed', message: error.message })
+    })
+    child.on('exit', (code, signal) => {
+      this.sessions.delete(worktreeId)
+      if (session.startupTimer) {
+        clearTimeout(session.startupTimer)
+      }
+      const state = session.stopping ? 'stopped' : 'failed'
+      publish({
+        state,
+        mode,
+        message: session.stopping
+          ? undefined
+          : `Tomcat exited (${signal ?? `code ${code ?? 'unknown'}`}).`
+      })
+    })
+    session.startupTimer = setTimeout(() => {
+      if (session.status.state === 'starting') {
+        publish({
+          ...session.status,
+          state: 'failed',
+          message: 'Tomcat did not finish starting. Check the run output for details.'
+        })
+      }
+    }, 120_000)
+    return session.status
+  }
+
+  async stop(worktreeId: string): Promise<JavaRunStatus> {
+    const session = this.sessions.get(worktreeId)
+    if (!session) {
+      return IDLE_STATUS
+    }
+    session.stopping = true
+    if (session.startupTimer) {
+      clearTimeout(session.startupTimer)
+      session.startupTimer = null
+    }
+    session.status = { ...session.status, state: 'stopped', message: undefined }
+    const graceful = await signalProcessTree(session.child, 'SIGTERM')
+    if (!graceful) {
+      await forceTerminateProcessTree(session.child)
+    } else {
+      setTimeout(() => {
+        if (!session.child.killed) {
+          void forceTerminateProcessTree(session.child)
+        }
+      }, 8_000)
+    }
+    return session.status
+  }
+}

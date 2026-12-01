@@ -31760,5 +31760,52 @@
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
     }
+  },
+  "javaTooling": {
+    "panel": {
+      "tab": "Java",
+      "title": "Java / Maven project",
+      "refresh": "Resolve Maven dependencies",
+      "loading": "Loading Maven project…"
+    },
+    "status": {
+      "idle": "Idle",
+      "building": "Building",
+      "starting": "Starting",
+      "running": "Running",
+      "failed": "Failed",
+      "stopped": "Stopped"
+    },
+    "output": {
+      "title": "Run output",
+      "empty": "Run or debug the project to see Tomcat output here."
+    },
+    "maven": {
+      "summary": "{{modules}} module(s) · {{jars}} classpath entries",
+      "resolveFailed": "Maven resolution failed."
+    },
+    "tomcat": {
+      "title": "Tomcat",
+      "save": "Save configuration",
+      "stop": "Stop Tomcat",
+      "run": "Run on Tomcat",
+      "debug": "Debug on Tomcat",
+      "home": "Tomcat home",
+      "homePlaceholder": "CATALINA_HOME or install path",
+      "contextPath": "Context path",
+      "httpPort": "HTTP port",
+      "debugPort": "Debug port",
+      "vmOptions": "VM options"
+    },
+    "debug": {
+      "title": "Debugger",
+      "resume": "Resume",
+      "stepOver": "Step over",
+      "stepInto": "Step into",
+      "stepOut": "Step out",
+      "running": "Running…",
+      "noVariables": "No local variables in this frame."
+    },
+    "webUnsupported": "Java tooling is not available in the web client."
   }
 }

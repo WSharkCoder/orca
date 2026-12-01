@@ -1,5 +1,6 @@
 import {
   Activity,
+  Coffee,
   Files,
   GitBranch,
   House,
@@ -132,6 +133,12 @@ export function getDefaultRightSidebarActivityItems({
       id: 'spring',
       icon: Sprout,
       title: t('codeIntelligence.springPanel.tab', 'Spring'),
+      shortcut: ''
+    },
+    {
+      id: 'java',
+      icon: Coffee,
+      title: t('javaTooling.panel.tab', 'Java'),
       shortcut: ''
     }
   ]

@@ -181,6 +181,10 @@ const emojiShortcodeDatasetResource = {
   to: 'node_modules/emojibase-data/en/shortcodes/emojibase.json'
 }
 // Worker threads read grammar WASM from disk; app.asar cannot serve web-tree-sitter's fs loader.
+const javaDebugBridgeResource = {
+  from: 'resources/java-tooling',
+  to: 'java-tooling'
+}
 const codeIntelligenceResources = [
   {
     from: 'node_modules/web-tree-sitter/web-tree-sitter.wasm',
@@ -223,7 +227,8 @@ const commonExtraResources = [
   ...agentBrowserSkillResources,
   nativeChatVisualsResource,
   emojiShortcodeDatasetResource,
-  ...codeIntelligenceResources
+  ...codeIntelligenceResources,
+  javaDebugBridgeResource
 ]
 // electron-builder replaces these defaults when `depends` is configured; retain
 // Electron's loader requirements alongside Orca's headless-host dependencies.

@@ -83,7 +83,8 @@ describe('activity bar arrangement', () => {
         'workspaces',
         'pr-checks',
         'source-control',
-        'spring'
+        'spring',
+        'java'
       ]
     ],
     [
@@ -95,7 +96,8 @@ describe('activity bar arrangement', () => {
         'workspaces',
         'pr-checks',
         'source-control',
-        'spring'
+        'spring',
+        'java'
       ]
     ]
   ])('inserts folder tabs using the production default for saved %j', (saved, expected) => {

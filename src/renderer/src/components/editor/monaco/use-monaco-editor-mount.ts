@@ -177,6 +177,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       const { disposeInputBindings } = installMonacoEditorInputBindings({
         editorInstance,
         worktreeId,
+        filePath,
         editorContainerRef,
         propsRef,
         readOnlyRef,

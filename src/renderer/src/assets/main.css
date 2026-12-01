@@ -2021,6 +2021,25 @@ html.native-shell .app-layout {
   display: none;
 }
 
+/* Keeps Monaco's glyph lane wide enough to click before the first breakpoint exists. */
+.editor-breakpoint-glyph-lane {
+  visibility: hidden;
+}
+
+/* IDEA-style breakpoint dot in Monaco's glyph lane; disabled breakpoints stay dimmed. */
+.editor-breakpoint-glyph {
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 3px auto;
+  border-radius: 9999px;
+  background-color: var(--destructive);
+}
+
+.editor-breakpoint-glyph--disabled {
+  opacity: 0.4;
+}
+
 .editor-header-path {
   display: flex;
   align-items: center;

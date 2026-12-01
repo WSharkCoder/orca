@@ -100,6 +100,7 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'checks',
   'ports',
   'spring',
+  'java',
   'bot-activity',
   'bot-automations',
   'bot-connectors',

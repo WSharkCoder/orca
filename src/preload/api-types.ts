@@ -20,6 +20,7 @@ import type {
 } from './api/agent-usage/agent-usage-api'
 import type { AiVaultApi } from './api/ai-vault/ai-vault-api'
 import type { CodeIntelligenceApi } from './api/code-intelligence/code-intelligence-api'
+import type { JavaToolingApi } from './api/java-tooling/java-tooling-api'
 import type { AppApi, E2EApi, PlatformApi } from './api/app-api'
 import type { AutomationsApi } from './api/automations/automation-api'
 import type { BrowserApi } from './api/browser/browser-api'
@@ -175,6 +176,7 @@ export type PreloadApi = {
   museUsage: MuseUsageApi
   aiVault: AiVaultApi
   codeIntelligence: CodeIntelligenceApi
+  javaTooling: JavaToolingApi
   nativeChat: NativeChatApi
   fs: FilesystemApi['fs']
   git: Merged<GitInspectionApi & GitOperationApi>

@@ -15,6 +15,9 @@ const PortsPanel = lazy(() => import('./ports/PortsPanel'))
 const SpringBeansPanel = lazy(() =>
   import('./spring-beans/SpringBeansPanel').then((module) => ({ default: module.SpringBeansPanel }))
 )
+const JavaToolingPanel = lazy(() =>
+  import('./java-tooling/JavaToolingPanel').then((module) => ({ default: module.JavaToolingPanel }))
+)
 const AiVaultSidebarPanel = lazy(() => import('./ai-vault/panel/AiVaultSidebarPanel'))
 const FolderWorkspaceWorktreesPanel = lazy(
   () => import('./folder-workspaces/FolderWorkspaceWorktreesPanel')
@@ -65,6 +68,7 @@ export function RightSidebarPanelContent({
           <PortsPanel isVisible={rightSidebarOpen && effectiveTab === 'ports'} />
         )}
         {effectiveTab === 'spring' && <SpringBeansPanel />}
+        {effectiveTab === 'java' && <JavaToolingPanel />}
         {effectiveTab === 'vault' && (
           <AiVaultSidebarPanel
             focusSearch={focusVaultSearch}

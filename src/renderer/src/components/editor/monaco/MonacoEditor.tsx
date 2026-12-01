@@ -323,6 +323,7 @@ export default function MonacoEditor({
           ...buildFileEditorWordWrapOptions(editorWordWrap),
           ...typographyOptions,
           lineNumbers: 'on',
+          glyphMargin: true,
           renderLineHighlight: 'line',
           automaticLayout: true,
           unicodeHighlight: buildEditorUnicodeHighlightOptions(language),
