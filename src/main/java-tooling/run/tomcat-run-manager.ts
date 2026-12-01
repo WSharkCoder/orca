@@ -30,6 +30,23 @@ type Session = {
 
 const IDLE_STATUS: JavaRunStatus = { state: 'idle', mode: null }
 
+function waitForExit(child: ChildProcess, timeoutMs: number): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    const onExit = (): void => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(() => {
+      child.removeListener('exit', onExit)
+      resolve()
+    }, timeoutMs)
+    child.once('exit', onExit)
+  })
+}
+
 function statusFor(config: JavaRunConfiguration, mode: JavaRunMode): JavaRunStatus {
   return {
     state: 'starting',
@@ -58,8 +75,17 @@ export class TomcatRunManager {
     mode: JavaRunMode,
     callbacks: RunCallbacks
   ): Promise<JavaRunStatus> {
-    if (this.sessions.has(worktreeId)) {
-      throw new Error('A Tomcat run is already active for this workspace.')
+    const existing = this.sessions.get(worktreeId)
+    if (existing) {
+      if (
+        !existing.stopping &&
+        existing.status.state !== 'stopped' &&
+        existing.status.state !== 'failed'
+      ) {
+        throw new Error('A Tomcat run is already active for this workspace.')
+      }
+      await waitForExit(existing.child, 10_000)
+      this.sessions.delete(worktreeId)
     }
     const publish = (status: JavaRunStatus): void => {
       const session = this.sessions.get(worktreeId)
@@ -187,16 +213,13 @@ export class TomcatRunManager {
       session.startupTimer = null
     }
     session.status = { ...session.status, state: 'stopped', message: undefined }
-    const graceful = await signalProcessTree(session.child, 'SIGTERM')
-    if (!graceful) {
+    await signalProcessTree(session.child, 'SIGTERM')
+    await waitForExit(session.child, 10_000)
+    if (session.child.exitCode === null && session.child.signalCode === null) {
       await forceTerminateProcessTree(session.child)
-    } else {
-      setTimeout(() => {
-        if (!session.child.killed) {
-          void forceTerminateProcessTree(session.child)
-        }
-      }, 8_000)
+      await waitForExit(session.child, 5_000)
     }
+    this.sessions.delete(worktreeId)
     return session.status
   }
 }

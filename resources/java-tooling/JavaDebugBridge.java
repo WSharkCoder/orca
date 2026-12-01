@@ -60,12 +60,26 @@ public final class JavaDebugBridge {
       System.exit(2);
     }
     try {
-      VirtualMachine vm = attach(args[0], Integer.parseInt(args[1]));
+      VirtualMachine vm = attachWithRetry(args[0], Integer.parseInt(args[1]));
       new JavaDebugBridge(vm).run();
     } catch (Throwable error) {
       error.printStackTrace(System.err);
       System.exit(1);
     }
+  }
+
+  private static VirtualMachine attachWithRetry(String host, int port) throws Exception {
+    long deadline = System.currentTimeMillis() + 90_000;
+    Exception last = null;
+    while (System.currentTimeMillis() < deadline) {
+      try {
+        return attach(host, port);
+      } catch (Exception error) {
+        last = error;
+        Thread.sleep(250);
+      }
+    }
+    throw last == null ? new IllegalStateException("JDWP target did not start") : last;
   }
 
   private static VirtualMachine attach(String host, int port) throws Exception {
@@ -82,7 +96,7 @@ public final class JavaDebugBridge {
     Map<String, Connector.Argument> arguments = connector.defaultArguments();
     arguments.get("hostname").setValue(host);
     arguments.get("port").setValue(Integer.toString(port));
-    arguments.get("timeout").setValue("20000");
+    arguments.get("timeout").setValue("5000");
     return connector.attach(arguments);
   }
 

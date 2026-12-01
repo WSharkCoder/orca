@@ -1,4 +1,3 @@
-import { connect } from 'node:net'
 import type { MavenProjectModel } from '../../shared/java-tooling/maven/maven-project-model'
 import type {
   JavaBreakpoint,
@@ -16,31 +15,6 @@ import { JavaDebugSession } from './debug/java-debug-session'
 import { MavenProjectResolver } from './maven/maven-project-resolver'
 import { JavaRunConfigStore } from './run/java-run-config-store'
 import { TomcatRunManager } from './run/tomcat-run-manager'
-
-async function waitForPort(port: number, timeoutMs: number): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const open = await new Promise<boolean>((resolve) => {
-      const socket = connect({ host: '127.0.0.1', port }, () => {
-        socket.destroy()
-        resolve(true)
-      })
-      socket.on('error', () => {
-        socket.destroy()
-        resolve(false)
-      })
-      socket.setTimeout(500, () => {
-        socket.destroy()
-        resolve(false)
-      })
-    })
-    if (open) {
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
-  throw new Error(`Timed out waiting for the JVM debug port ${port}.`)
-}
 
 export class JavaToolingService {
   private readonly maven = new MavenProjectResolver()
@@ -102,7 +76,6 @@ export class JavaToolingService {
       return status
     }
     try {
-      await waitForPort(saved.debugPort, 90_000)
       let session: JavaDebugSession | null = null
       session = await JavaDebugSession.attach('127.0.0.1', saved.debugPort, {
         onEvent: (event) => {

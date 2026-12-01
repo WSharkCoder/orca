@@ -8,6 +8,7 @@ import type {
   CodeIntelligenceResult
 } from '../../../shared/code-intelligence/protocol/code-intelligence-protocol'
 import { listQuickOpenFiles } from '../../ipc/filesystem/search/filesystem-list-files'
+import { getDependencySourceRoot } from '../../java-tooling/maven/dependency-sources'
 import type { Store } from '../../persistence/loading-store/store'
 import { CodeIntelligenceWorkerClient } from '../worker/code-intelligence-worker-client'
 
@@ -207,7 +208,12 @@ export class WorkspaceIndexManager {
     }
     if ('filePath' in request) {
       const relativePath = relative(entry.rootPath, request.filePath)
-      if (!relativePath || relativePath.startsWith('..') || isAbsolute(relativePath)) {
+      const dependencyPath = relative(getDependencySourceRoot(), request.filePath)
+      const insideWorkspace =
+        relativePath.length > 0 && !relativePath.startsWith('..') && !isAbsolute(relativePath)
+      const insideDependencies =
+        dependencyPath.length > 0 && !dependencyPath.startsWith('..') && !isAbsolute(dependencyPath)
+      if (!insideWorkspace && !insideDependencies) {
         throw new Error('Code intelligence file is outside the workspace')
       }
     }
