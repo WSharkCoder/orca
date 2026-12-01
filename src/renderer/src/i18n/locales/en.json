@@ -1,4 +1,52 @@
 {
+  "codeIntelligence": {
+    "noDefinition": "No definition found in this workspace.",
+    "noUsages": "No usages found in this workspace.",
+    "noSpringBean": "No Spring bean found at this position.",
+    "definition": {
+      "title": "Go to Definition"
+    },
+    "usages": {
+      "title": "Usages"
+    },
+    "springBean": {
+      "title": "Go to Spring Bean"
+    },
+    "navigation": {
+      "title": "Go to",
+      "description": "Choose a definition or usage to open.",
+      "empty": "No results found."
+    },
+    "symbolPicker": {
+      "title": "Go to Symbol",
+      "description": "Search classes, methods, and fields in this workspace.",
+      "placeholder": "Search Java, Kotlin, or Groovy symbols...",
+      "empty": "No symbols found.",
+      "quickAction": "Search classes, methods, and fields across this workspace."
+    },
+    "springPanel": {
+      "tab": "Spring",
+      "search": "Search beans...",
+      "notIndexed": "Spring index has not started.",
+      "indexing": "Indexing {{done}}/{{total}}",
+      "error": "Spring index failed.",
+      "unsupported": "Spring index is unavailable.",
+      "empty": "No Spring beans found.",
+      "hint": "Open a Java or Groovy workspace to index Spring beans.",
+      "noInjectionPoints": "No injected dependencies.",
+      "quickAction": "Browse Spring beans and injection points in the active workspace.",
+      "collapse": "Collapse",
+      "expand": "Expand",
+      "usageCount": "{{count}} uses"
+    },
+    "webUnsupported": "Code intelligence is not available in the web client.",
+    "action": {
+      "goToDefinition": "Go to Definition",
+      "findUsages": "Find Usages",
+      "goToSpringBean": "Go to Spring Bean",
+      "fileSymbols": "Go to File Symbol"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",
@@ -27040,7 +27088,12 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "editorGoToDefinition": "Go to Definition",
+      "editorFindUsages": "Find Usages",
+      "editorFileSymbols": "Go to File Symbol",
+      "editorWorkspaceSymbols": "Go to Workspace Symbol",
+      "editorGoToSpringBean": "Go to Spring Bean"
     },
     "group": {
       "global": "Global",

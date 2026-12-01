@@ -26,6 +26,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'session-search-worker-entry': resolve(
     'src/main/ai-vault-search/worker/session-search-worker-entry.ts'
   ),
+  'code-intelligence-worker-entry': resolve(
+    'src/main/code-intelligence/worker/code-intelligence-worker-entry.ts'
+  ),
   'foreign-sqlite-reader-entry': resolve(
     'src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts'
   ),

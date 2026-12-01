@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
+import { AppPaletteModalSurfaces } from './root-surfaces/app-palette-modal-surfaces'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
 import { memo, Suspense } from 'react'
@@ -28,10 +29,7 @@ import { useAppStore } from '../store/index'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
-import {
-  usePreloadWorktreeJumpPalette,
-  WorktreeJumpPalette
-} from '../components/worktree-jump/worktree-jump-palette-preload'
+import { usePreloadWorktreeJumpPalette } from '../components/worktree-jump/worktree-jump-palette-preload'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
@@ -43,7 +41,6 @@ import {
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 import type { OnboardingGate } from './startup/use-onboarding-and-feature-tips'
 
-const QuickOpen = lazy(() => import('../components/file-actions/quick-open/QuickOpen'))
 const WorkspaceCleanupDialog = lazy(
   () => import('../components/workspace-cleanup/WorkspaceCleanupDialog')
 )
@@ -246,19 +243,10 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         ) : null}
       </Suspense>
       <Suspense fallback={null}>
-        {mountedLazyModalIds.has('quick-open') ? (
-          <ModalBoundary boundaryId="modal.quick-open" resetKey={activeModal === 'quick-open'}>
-            <QuickOpen />
-          </ModalBoundary>
-        ) : null}
-        {mountedLazyModalIds.has('worktree-palette') ? (
-          <ModalBoundary
-            boundaryId="modal.worktree-palette"
-            resetKey={activeModal === 'worktree-palette'}
-          >
-            <WorktreeJumpPalette />
-          </ModalBoundary>
-        ) : null}
+        <AppPaletteModalSurfaces
+          activeModal={activeModal}
+          mountedLazyModalIds={mountedLazyModalIds}
+        />
         {mountedLazyModalIds.has('setup-guide') ? (
           <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
             <SetupGuideModal />

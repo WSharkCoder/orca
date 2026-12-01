@@ -47,6 +47,8 @@ export type UISliceContextual = {
     | 'confirm-sleep-twin'
     | 'add-repo'
     | 'quick-open'
+    | 'code-navigation'
+    | 'code-symbol-picker'
     | 'worktree-palette'
     | 'workspace-cleanup'
     | 'project-added'

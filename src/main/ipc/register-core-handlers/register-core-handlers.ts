@@ -8,6 +8,7 @@ import { resolveDesktopAuthorizedPath } from '../filesystem/access/local-file-ac
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { StatsCollector } from '../../stats/collector'
 import { registerFilesystemHandlers } from '../filesystem/filesystem'
+import { registerCodeIntelligenceHandlers } from '../code-intelligence/code-intelligence-handlers'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import { registerFilesystemWatcherHandlers } from '../filesystem/watchers/filesystem-watcher-handlers'
 import { registerGitHubHandlers } from '../source-control/github'
@@ -158,6 +159,7 @@ export async function registerCoreHandlers(
     registerLazyEmulatorHandlers((id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id))
     registerLazyWorkspacePortHandlers(store)
     registerFilesystemHandlers(store, commitMessageAgentEnv)
+    registerCodeIntelligenceHandlers(store)
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
     const hostsReady = registerRuntimeHostHandlers(store, lifecycleOptions.hostInitialization)

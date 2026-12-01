@@ -82,6 +82,7 @@ import { codexUsageApi } from './api/agent-usage/codex-usage-bridge'
 import { openCodeUsageApi } from './api/agent-usage/open-code-usage-bridge'
 import { museUsageApi } from './api/agent-usage/muse-usage-bridge'
 import { aiVaultApi } from './api/ai-vault/ai-vault-bridge'
+import { codeIntelligenceApi } from './api/code-intelligence/code-intelligence-bridge'
 import { nativeChatApi } from './api/native-chat/native-chat-bridge'
 import { runtimeApi } from './api/runtime/runtime-bridge'
 import { runtimeEnvironmentsApi } from './api/runtime/runtime-environments-bridge'
@@ -198,6 +199,7 @@ const api = {
   openCodeUsage: openCodeUsageApi,
   museUsage: museUsageApi,
   aiVault: aiVaultApi,
+  codeIntelligence: codeIntelligenceApi,
   nativeChat: nativeChatApi,
   runtime: runtimeApi,
   runtimeEnvironments: runtimeEnvironmentsApi,

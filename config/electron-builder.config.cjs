@@ -180,6 +180,25 @@ const emojiShortcodeDatasetResource = {
   from: 'node_modules/emojibase-data/en/shortcodes/emojibase.json',
   to: 'node_modules/emojibase-data/en/shortcodes/emojibase.json'
 }
+// Worker threads read grammar WASM from disk; app.asar cannot serve web-tree-sitter's fs loader.
+const codeIntelligenceResources = [
+  {
+    from: 'node_modules/web-tree-sitter/web-tree-sitter.wasm',
+    to: 'code-intelligence/web-tree-sitter.wasm'
+  },
+  {
+    from: 'node_modules/@lumis-sh/wasm-java/tree-sitter-java.wasm',
+    to: 'code-intelligence/tree-sitter-java.wasm'
+  },
+  {
+    from: 'node_modules/@lumis-sh/wasm-kotlin/tree-sitter-kotlin.wasm',
+    to: 'code-intelligence/tree-sitter-kotlin.wasm'
+  },
+  {
+    from: 'node_modules/@lumis-sh/wasm-groovy/tree-sitter-groovy.wasm',
+    to: 'code-intelligence/tree-sitter-groovy.wasm'
+  }
+]
 // The native dependency rebuild runs after beforePack and replaces node-pty/build.
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
 const orcaSidecarBuildDir = 'native/orca-sidecar/.build'
@@ -203,7 +222,8 @@ const commonExtraResources = [
   skillFreshnessResources,
   ...agentBrowserSkillResources,
   nativeChatVisualsResource,
-  emojiShortcodeDatasetResource
+  emojiShortcodeDatasetResource,
+  ...codeIntelligenceResources
 ]
 // electron-builder replaces these defaults when `depends` is configured; retain
 // Electron's loader requirements alongside Orca's headless-host dependencies.

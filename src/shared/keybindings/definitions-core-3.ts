@@ -159,26 +159,6 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
-    id: 'fileExplorer.undo',
-    title: 'Undo file operation',
-    group: 'File Explorer',
-    scope: 'fileExplorer',
-    searchKeywords: ['shortcut', 'file explorer', 'undo'],
-    defaultBindings: platformBindings(['Mod+Z'])
-  },
-  {
-    id: 'fileExplorer.redo',
-    title: 'Redo file operation',
-    group: 'File Explorer',
-    scope: 'fileExplorer',
-    searchKeywords: ['shortcut', 'file explorer', 'redo'],
-    defaultBindings: {
-      darwin: ['Mod+Shift+Z'],
-      linux: ['Mod+Shift+Z', 'Ctrl+Y'],
-      win32: ['Mod+Shift+Z', 'Ctrl+Y']
-    }
-  },
-  {
     id: 'fileExplorer.copyPath',
     title: 'Copy file path',
     group: 'File Explorer',

@@ -12,6 +12,7 @@ import {
 } from './preload-api/agents/web-agent-accounts-api'
 import { createWebAgentStatusApi } from './preload-api/agents/web-agent-status-api'
 import { createWebAiVaultApi } from './preload-api/agents/web-ai-vault-api'
+import { createWebCodeIntelligenceApi } from './preload-api/code-intelligence/web-code-intelligence-api'
 import { createRuntimeUsageProviderApi } from '../runtime/usage-analytics/runtime-usage-provider-api'
 import { createWebAppApi } from './preload-api/app/web-app-api'
 import { createBrowserApi, createEmulatorApi } from './preload-api/browser/web-browser-api'
@@ -124,6 +125,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       onResourceWindowVisibility: () => () => {}
     },
     aiVault: createWebAiVaultApi(),
+    codeIntelligence: createWebCodeIntelligenceApi(),
     claudeUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'claudeUsage'),
     codexUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'codexUsage'),
     openCodeUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'openCodeUsage'),

@@ -116,6 +116,14 @@ const STATIC_TITLE_COPY = {
   'editor.previousChange': () => translate('keybindings.title.324e886c0f', 'Go to previous change'),
   'editor.nextChange': () => translate('keybindings.title.7055c70bdb', 'Go to next change'),
   'editor.addReviewNote': () => translate('keybindings.title.9cb1023d40', 'Add review note'),
+  'editor.goToDefinition': () =>
+    translate('keybindings.title.editorGoToDefinition', 'Go to Definition'),
+  'editor.findUsages': () => translate('keybindings.title.editorFindUsages', 'Find Usages'),
+  'editor.fileSymbols': () => translate('keybindings.title.editorFileSymbols', 'Go to File Symbol'),
+  'editor.workspaceSymbols': () =>
+    translate('keybindings.title.editorWorkspaceSymbols', 'Go to Workspace Symbol'),
+  'editor.goToSpringBean': () =>
+    translate('keybindings.title.editorGoToSpringBean', 'Go to Spring Bean'),
   'sourceControl.sendReviewNotes': () =>
     translate('keybindings.title.e9da9f872a', 'Send review notes to agent'),
   'fileExplorer.undo': () => translate('keybindings.title.fileExplorerUndo', 'Undo file operation'),

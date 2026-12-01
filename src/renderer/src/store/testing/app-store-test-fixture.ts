@@ -16,6 +16,7 @@ import { createLinearSlice } from '../slices/linear/linear'
 import { createPreflightSlice } from '../slices/preflight/preflight'
 import { createJiraSlice } from '../slices/jira/jira'
 import { createEditorSlice } from '../slices/editor/create-editor-slice'
+import { createCodeIntelligenceSlice } from '../slices/code-intelligence/code-intelligence-state'
 import { createStatsSlice } from '../slices/process-stats/stats'
 import { createMemorySlice } from '../slices/process-stats/memory'
 import { createWorkspaceSpaceSlice } from '../slices/workspace-cleanup/workspace-space'
@@ -90,6 +91,7 @@ export function createTestStore(
         ...createPreflightSlice(...a),
         ...createJiraSlice(...a),
         ...createEditorSlice(...a),
+        ...createCodeIntelligenceSlice(...a),
         ...createStatsSlice(...a),
         ...createMemorySlice(...a),
         ...createWorkspaceSpaceSlice(...a),

@@ -44,6 +44,8 @@ import { PluginShotReplayMount } from './components/plugins/view/PluginShotRepla
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { useAppStore } from './store'
+import { useCodeIntelligenceMonaco } from './components/editor/code-intelligence/use-code-intelligence-monaco'
+import { useCodeIntelligenceStatus } from './components/editor/code-intelligence/use-code-intelligence-status'
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
@@ -76,6 +78,8 @@ function App(): React.JSX.Element {
   useDocumentAppearance()
   useWindowVisibilityEffects()
   useGlobalKeybindings({ layout, floatingWorkspace })
+  useCodeIntelligenceMonaco()
+  useCodeIntelligenceStatus()
   // App owns active-selection removal; the Space window only mirrors selection.
   useEffect(() => installActiveWorktreeRemovalSuccessor(), [])
 

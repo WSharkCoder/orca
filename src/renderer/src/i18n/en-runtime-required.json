@@ -2504,6 +2504,9 @@
       "repoNotFound": "Repo not found"
     }
   },
+  "codeIntelligence": {
+    "webUnsupported": "Code intelligence is not available in the web client."
+  },
   "components": {
     "RepositoryBrowserProfileSection": {
       "keywordCookies": "cookies",

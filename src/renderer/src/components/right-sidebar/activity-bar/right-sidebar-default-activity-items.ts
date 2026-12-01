@@ -6,6 +6,7 @@ import {
   ListChecks,
   MessagesSquare,
   Plug,
+  Sprout,
   Workflow
 } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
@@ -126,6 +127,12 @@ export function getDefaultRightSidebarActivityItems({
       title: t('auto.components.right.sidebar.index.441733b630', 'Ports'),
       shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
       remoteHostOnly: true
+    },
+    {
+      id: 'spring',
+      icon: Sprout,
+      title: t('codeIntelligence.springPanel.tab', 'Spring'),
+      shortcut: ''
     }
   ]
 }

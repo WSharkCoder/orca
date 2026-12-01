@@ -6,6 +6,8 @@ import {
   Globe,
   PanelRightClose,
   Play,
+  Search,
+  Sprout,
   SquareTerminal,
   Trash2
 } from 'lucide-react'
@@ -20,6 +22,7 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getNativeChatSplitQuickActions } from './native-chat-split-quick-actions'
 import { getEditorReloadQuickAction } from './editor-reload-quick-action'
+import { useAppStore } from '@/store'
 
 export type CmdJQuickActionRunResult =
   | { status: 'ok' }
@@ -82,6 +85,59 @@ export async function runBrowserWorkspaceAction(
 
 // Keep context-heavy imports in Settings, where explanatory UI and failure states fit.
 export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] => [
+  {
+    id: 'go-to-symbol',
+    kind: 'action',
+    title: translate('codeIntelligence.symbolPicker.title', 'Go to Symbol'),
+    description: translate(
+      'codeIntelligence.symbolPicker.quickAction',
+      'Search classes, methods, and fields across this workspace.'
+    ),
+    icon: Search,
+    verbKeywords: ['symbol', 'class', 'method', 'field', 'go to symbol'],
+    isAvailable: currentWorkspaceActionAvailability,
+    run: async (ctx) => {
+      const state = useAppStore.getState()
+      if (!ctx.activeWorktreeId) {
+        return { status: 'unavailable', reason: 'no-active-workspace' }
+      }
+      state.openModal('code-symbol-picker')
+      const worktree = state.getKnownWorktreeById(ctx.activeWorktreeId)
+      if (worktree?.path) {
+        void window.api.codeIntelligence.ensure({
+          worktreeId: ctx.activeWorktreeId,
+          rootPath: worktree.path
+        })
+      }
+      return { status: 'ok' }
+    }
+  },
+  {
+    id: 'spring-beans',
+    kind: 'action',
+    title: translate('codeIntelligence.springPanel.tab', 'Spring'),
+    description: translate(
+      'codeIntelligence.springPanel.quickAction',
+      'Browse Spring beans and injection points in the active workspace.'
+    ),
+    icon: Sprout,
+    verbKeywords: ['spring', 'bean', 'beans', 'injection'],
+    isAvailable: currentWorkspaceActionAvailability,
+    run: async (ctx) => {
+      const state = useAppStore.getState()
+      state.setRightSidebarOpen(true)
+      state.setRightSidebarTab('spring')
+      const worktreeId = ctx.activeWorktreeId
+      const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : null
+      if (worktreeId && worktree?.path) {
+        void window.api.codeIntelligence.ensure({
+          worktreeId,
+          rootPath: worktree.path
+        })
+      }
+      return { status: 'ok' }
+    }
+  },
   {
     id: 'git-graph',
     kind: 'action',
