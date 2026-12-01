@@ -1,6 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import type { IToken } from 'shiki/textmate'
 import type { BundledLanguageInfo } from 'shiki/types'
+import { withCodeAnnotationRules } from '../editor/appearance/code-annotation-theme'
 import {
   MARKDOWN_THEMABLE_SCOPES,
   MARKDOWN_TOKEN_PREFIX
@@ -75,10 +76,15 @@ export async function createMarkdownTokensProvider(
   monaco.editor.defineTheme('vs-dark', {
     base: 'vs-dark',
     inherit: true,
-    rules: darkRules,
+    rules: withCodeAnnotationRules(darkRules, 'dark'),
     colors: {}
   })
-  monaco.editor.defineTheme('vs', { base: 'vs', inherit: true, rules: lightRules, colors: {} })
+  monaco.editor.defineTheme('vs', {
+    base: 'vs',
+    inherit: true,
+    rules: withCodeAnnotationRules(lightRules, 'light'),
+    colors: {}
+  })
   const mapScopes = createScopeMapper(
     new Set([
       ...[...darkRules, ...lightRules].map((rule) =>

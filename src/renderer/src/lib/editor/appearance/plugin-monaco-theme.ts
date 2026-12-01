@@ -1,6 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import type { PluginThemeTokenColorRule } from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
 import { pluginMonacoTokenRules } from './plugin-monaco-token-rules'
+import { withCodeAnnotationRules } from './code-annotation-theme'
 import type { ColorProbe } from '../../../app-shell/appearance/plugin-theme-tokens'
 import { contrastRatio, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
 
@@ -126,21 +127,24 @@ export function derivePluginMonacoTheme(input: {
   const data: Monaco.editor.IStandaloneThemeData = {
     base: input.base === 'dark' ? 'vs-dark' : 'vs',
     inherit: true,
-    rules: pluginMonacoTokenRules(input.tokenColors ?? [], (value) => {
-      const parsed = input.probe(value)
-      if (!parsed) {
-        return null
-      }
-      // Why blend: Monaco token colors are opaque, so a translucent one is painted onto the editor.
-      const [r, g, b, a] = parsed
-      const opaque: Rgba = [
-        r * a + background[0] * (1 - a),
-        g * a + background[1] * (1 - a),
-        b * a + background[2] * (1 - a),
-        1
-      ]
-      return contrastRatio(opaque, background) >= MIN_SYNTAX_CONTRAST ? hex(opaque) : null
-    }),
+    rules: withCodeAnnotationRules(
+      pluginMonacoTokenRules(input.tokenColors ?? [], (value) => {
+        const parsed = input.probe(value)
+        if (!parsed) {
+          return null
+        }
+        // Why blend: Monaco token colors are opaque, so a translucent one is painted onto the editor.
+        const [r, g, b, a] = parsed
+        const opaque: Rgba = [
+          r * a + background[0] * (1 - a),
+          g * a + background[1] * (1 - a),
+          b * a + background[2] * (1 - a),
+          1
+        ]
+        return contrastRatio(opaque, background) >= MIN_SYNTAX_CONTRAST ? hex(opaque) : null
+      }),
+      input.base
+    ),
     colors
   }
   return { name: `orca-plugin-${hashThemeContent(JSON.stringify(data))}`, data }

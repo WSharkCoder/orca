@@ -25,7 +25,7 @@ export const MARKDOWN_THEMABLE_SCOPES = Object.keys(MARKDOWN_NESTED_SCOPES)
 // Monaco's languages and the plugin-syntax legend emit Monaco token names, not TextMate scopes, so
 // each name reads the scope a VS Code theme would color it by. Longest Monaco prefix wins; a name
 // whose scope the theme leaves unset falls back to its parent's (`keyword.md` → `keyword`).
-const MONACO_TOKEN_SCOPES: Record<string, string> = {
+const MONACO_TOKEN_SCOPES: Record<string, string | readonly string[]> = {
   comment: 'comment',
   string: 'string',
   'string.escape': 'constant.character.escape',
@@ -60,7 +60,13 @@ const MONACO_TOKEN_SCOPES: Record<string, string> = {
   'attribute.value.hex': 'constant.numeric',
   'attribute.value.unit': 'keyword.other.unit',
   key: 'support.type.property-name',
-  annotation: 'meta.decorator',
+  // Why the extra scopes: many IDE themes style Java/Kotlin annotations under these TextMate scopes.
+  annotation: [
+    'meta.decorator',
+    'meta.annotation',
+    'storage.type.annotation',
+    'entity.name.type.annotation'
+  ],
   invalid: 'invalid',
   emphasis: 'markup.italic',
   strong: 'markup.bold',
@@ -139,7 +145,7 @@ function scopeChain(token: string): string[] {
   for (let length = parts.length; length > 0; length -= 1) {
     const scope = MONACO_TOKEN_SCOPES[parts.slice(0, length).join('.')]
     if (scope) {
-      chain.push(scope)
+      chain.push(...(typeof scope === 'string' ? [scope] : scope))
     }
   }
   return chain
