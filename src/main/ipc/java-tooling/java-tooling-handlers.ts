@@ -15,7 +15,7 @@ import type {
 } from '../../../shared/java-tooling/protocol/java-tooling-protocol'
 import { JavaToolingService } from '../../java-tooling/java-tooling-service'
 import type { Store } from '../../persistence/loading-store/store'
-import { resolveDesktopAuthorizedPath } from '../filesystem/access/local-file-access-resolution'
+import path from 'node:path'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 const JAVA_TOOLING_CHANNELS = [
@@ -59,10 +59,26 @@ function assertString(value: unknown, name: string): string {
   return value
 }
 
-async function authorizedRoot(store: Store, args: JavaToolingWorkspace): Promise<string> {
+function samePath(left: string, right: string): boolean {
+  const fold = (value: string): string =>
+    process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value)
+  return fold(left) === fold(right)
+}
+
+function authorizedRoot(store: Store, args: JavaToolingWorkspace): string {
   const rootPath = assertString(args?.rootPath, 'rootPath')
-  assertString(args?.worktreeId, 'worktreeId')
-  return resolveDesktopAuthorizedPath(rootPath, store)
+  const worktreeId = assertString(args?.worktreeId, 'worktreeId')
+  const separator = worktreeId.indexOf('::')
+  if (separator !== -1 && samePath(worktreeId.slice(separator + 2), rootPath)) {
+    return path.resolve(rootPath)
+  }
+  const folder = store
+    .getFolderWorkspaces()
+    .find((workspace) => workspace.id === worktreeId || `folder:${workspace.id}` === worktreeId)
+  if (folder && samePath(folder.folderPath, rootPath)) {
+    return path.resolve(rootPath)
+  }
+  throw new Error('Java tooling requires an active workspace root')
 }
 
 function assertMode(value: unknown): JavaRunMode {
@@ -89,7 +105,7 @@ export function registerJavaToolingHandlers(store: Store): void {
     ipc.handle(
       'javaTooling:resolveMaven',
       async (_event, args: JavaToolingWorkspace): Promise<MavenProjectModel> => {
-        const rootPath = await authorizedRoot(store, args)
+        const rootPath = authorizedRoot(store, args)
         return getService().resolveMaven(args.worktreeId, rootPath)
       }
     )
@@ -101,7 +117,7 @@ export function registerJavaToolingHandlers(store: Store): void {
     ipc.handle(
       'javaTooling:getRunConfiguration',
       async (_event, args: JavaToolingWorkspace): Promise<JavaRunConfiguration> => {
-        const rootPath = await authorizedRoot(store, args)
+        const rootPath = authorizedRoot(store, args)
         return getService().getRunConfiguration(args.worktreeId, rootPath)
       }
     )
@@ -111,7 +127,7 @@ export function registerJavaToolingHandlers(store: Store): void {
         _event,
         args: JavaToolingWorkspace & { config: JavaRunConfiguration }
       ): Promise<JavaRunConfiguration> => {
-        const rootPath = await authorizedRoot(store, args)
+        const rootPath = authorizedRoot(store, args)
         return getService().saveRunConfiguration(
           args.worktreeId,
           rootPath,
@@ -122,7 +138,7 @@ export function registerJavaToolingHandlers(store: Store): void {
     ipc.handle(
       'javaTooling:startRun',
       async (_event, args: StartRunArgs): Promise<JavaRunStatus> => {
-        const rootPath = await authorizedRoot(store, args)
+        const rootPath = authorizedRoot(store, args)
         return getService().startRun(
           args.worktreeId,
           rootPath,

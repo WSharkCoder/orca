@@ -103,10 +103,15 @@ export function JavaToolingPanel(): React.JSX.Element {
       <div className="border-b border-border/60 px-3 py-2 text-[11px] text-muted-foreground">
         {panel.model?.status === 'failed'
           ? panel.model.error
-          : t('javaTooling.maven.summary', '{{modules}} module(s) · {{jars}} classpath entries', {
-              modules: panel.model?.modules.length ?? 0,
-              jars: panel.model?.classpath.length ?? 0
-            })}
+          : t(
+              'javaTooling.maven.summary',
+              '{{modules}} module(s) · {{jars}} jars · {{sources}} sources',
+              {
+                modules: panel.model?.modules.length ?? 0,
+                jars: panel.model?.classpath.length ?? 0,
+                sources: panel.model?.dependencySourceFiles?.length ?? 0
+              }
+            )}
       </div>
 
       {draft ? (

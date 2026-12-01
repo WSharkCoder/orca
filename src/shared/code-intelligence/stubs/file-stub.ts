@@ -40,9 +40,12 @@ export type StubDeclaration = {
   children: StubDeclaration[]
 }
 
+export type FileStubOrigin = 'workspace' | 'dependency'
+
 export type FileStub = {
   filePath: string
   language: StubLanguage
+  origin?: FileStubOrigin
   packageName: string
   imports: StubImport[]
   declarations: StubDeclaration[]

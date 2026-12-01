@@ -64,6 +64,7 @@ export type CodeIntelligenceWorkerRequest =
       requestId: number
     })
   | ({ type: 'removeFile'; rootPath: string; filePath: string } & { requestId: number })
+  | ({ type: 'indexExternal'; rootPath: string; files: string[] } & { requestId: number })
   | ({
       type: 'definition'
       rootPath: string
@@ -109,6 +110,12 @@ export type CodeIntelligenceWorkerRequest =
 
 type WithoutRequestId<T> = T extends unknown ? Omit<T, 'requestId'> : never
 
+export type CodeIntelligenceExternalSourcesPayload = {
+  worktreeId: string
+  rootPath: string
+  files: string[]
+}
+
 export type CodeIntelligenceQueryPayload = WithoutRequestId<
   Extract<
     CodeIntelligenceWorkerRequest,
@@ -132,6 +139,7 @@ export type CodeIntelligenceWorkerResponse =
   | { type: 'progress'; indexedFiles: number; totalFiles: number }
   | { type: 'ready'; status: IndexStatus }
   | { type: 'indexed'; filePath: string; declarations: number }
+  | { type: 'externalIndexed'; requestId: number; count: number }
   | {
       type: 'result'
       requestId: number

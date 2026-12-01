@@ -101,6 +101,9 @@ export function collectBeans(index: WorkspaceSymbolIndex): SpringBean[] {
   const annotationMeta = metadataAnnotationMap(index)
   const beans: SpringBean[] = []
   for (const item of index.typeDeclarations()) {
+    if (item.fileStub.origin === 'dependency') {
+      continue
+    }
     const declaration = item.declaration
     const annotations = declaration.annotations
     const directKind = beanKindForAnnotations(annotations, annotationMeta) ?? null

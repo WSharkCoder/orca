@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { MavenProjectModel } from '../../../../../shared/java-tooling/maven/maven-project-model'
 import type {
@@ -6,7 +6,7 @@ import type {
   JavaRunMode,
   JavaRunStatus
 } from '../../../../../shared/java-tooling/run/java-run-configuration'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useJavaDebugSession, type JavaDebugSessionState } from './use-java-debug-session'
 
@@ -48,6 +48,8 @@ export function useJavaToolingPanel(
   const appendLog = useAppStore((state) => state.appendJavaRunLog)
   const clearLogInStore = useAppStore((state) => state.clearJavaRunLog)
   const [busy, setBusy] = useState(false)
+  const t = useTranslate()
+  const indexedSources = useRef<string | null>(null)
   const debug = useJavaDebugSession(worktreeId, rootPath)
 
   useEffect(() => {
@@ -88,27 +90,43 @@ export function useJavaToolingPanel(
     }
   }, [worktreeId, appendLog, rootPath, setStatus])
 
-  const resolveMaven = async (): Promise<void> => {
+  const resolveMaven = (): Promise<void> => {
     if (!worktreeId || !rootPath) {
-      return
+      return Promise.resolve()
     }
     setBusy(true)
-    try {
-      const resolved = await window.api.javaTooling.resolveMaven({ worktreeId, rootPath })
-      setModel(worktreeId, resolved)
-      if (resolved.status === 'failed') {
-        toast.error(
-          resolved.error ?? translate('javaTooling.maven.resolveFailed', 'Maven resolution failed.')
-        )
-      }
-      const loaded = await window.api.javaTooling.getRunConfiguration({ worktreeId, rootPath })
-      setConfig(worktreeId, loaded)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      setBusy(false)
-    }
+    return window.api.javaTooling
+      .resolveMaven({ worktreeId, rootPath })
+      .then(async (resolved) => {
+        setModel(worktreeId, resolved)
+        if (resolved.status === 'failed') {
+          toast.error(
+            resolved.error ?? t('javaTooling.maven.resolveFailed', 'Maven resolution failed.')
+          )
+        }
+        const loaded = await window.api.javaTooling.getRunConfiguration({ worktreeId, rootPath })
+        setConfig(worktreeId, loaded)
+      })
+      .catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : String(error))
+      })
+      .finally(() => setBusy(false))
   }
+
+  useEffect(() => {
+    const files = model?.dependencySourceFiles
+    if (!worktreeId || !rootPath || !files || files.length === 0) {
+      return
+    }
+    const signature = `${model.resolvedAt ?? 0}:${files.length}`
+    if (indexedSources.current === signature) {
+      return
+    }
+    indexedSources.current = signature
+    void window.api.codeIntelligence.indexExternal({ worktreeId, rootPath, files }).catch(() => {
+      indexedSources.current = null
+    })
+  }, [model?.dependencySourceFiles, model?.resolvedAt, rootPath, worktreeId])
 
   useEffect(() => {
     if (!worktreeId || !rootPath || model) {
@@ -161,21 +179,20 @@ export function useJavaToolingPanel(
     if (mode === 'debug') {
       debug.start()
     }
-    try {
-      const started = await window.api.javaTooling.startRun({
+    await window.api.javaTooling
+      .startRun({
         worktreeId,
         rootPath,
         mode,
         config: saved,
         breakpoints: useAppStore.getState().javaBreakpointsByWorktree[worktreeId] ?? []
       })
-      setStatus(worktreeId, started)
-    } catch (error) {
-      debug.reset()
-      toast.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      setBusy(false)
-    }
+      .then((started) => setStatus(worktreeId, started))
+      .catch((error: unknown) => {
+        debug.reset()
+        toast.error(error instanceof Error ? error.message : String(error))
+      })
+      .finally(() => setBusy(false))
   }
 
   const stop = async (): Promise<void> => {

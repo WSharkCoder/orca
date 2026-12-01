@@ -13,6 +13,7 @@ import {
   notifyIndexChanged,
   removeIndexedFile,
   getRuntime,
+  indexExternalFiles,
   indexFiles,
   languageForPath,
   readSource,
@@ -29,6 +30,11 @@ async function handleRequest(request: CodeIntelligenceWorkerRequest): Promise<vo
   if (request.type === 'index') {
     await indexFiles(request.rootPath, request.files)
     send({ type: 'ready', status: getStatus() })
+    return
+  }
+  if (request.type === 'indexExternal') {
+    const count = await indexExternalFiles(request.files)
+    send({ type: 'externalIndexed', requestId: request.requestId, count })
     return
   }
   if (request.type === 'cancel' || request.type === 'dispose') {

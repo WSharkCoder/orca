@@ -35,9 +35,15 @@ type PendingRequest = {
   reject: (error: Error) => void
 }
 
+type PendingExternalIndex = {
+  resolve: (count: number) => void
+  reject: (error: Error) => void
+}
+
 export class CodeIntelligenceWorkerClient {
   private nextRequestId = 0
   private readonly pending = new Map<number, PendingRequest>()
+  private readonly externalPending = new Map<number, PendingExternalIndex>()
   private readonly host: LazyWorkerThreadHost<CodeIntelligenceWorkerResponse>
   private indexPromise: Promise<void> | null = null
   private indexResolve: (() => void) | null = null
@@ -53,7 +59,8 @@ export class CodeIntelligenceWorkerClient {
       factory,
       idleTeardownMs: 0,
       awaitRetirement: true,
-      isIdle: () => this.pending.size === 0 && this.indexPromise === null,
+      isIdle: () =>
+        this.pending.size === 0 && this.externalPending.size === 0 && this.indexPromise === null,
       onMessage: (response) => this.handleResponse(response),
       onError: (error) => this.failAll(error),
       onExit: () => this.failAll(new Error('Code intelligence worker exited')),
@@ -103,6 +110,31 @@ export class CodeIntelligenceWorkerClient {
     })
   }
 
+  indexExternal(files: string[]): Promise<number> {
+    if (this.disposed) {
+      return Promise.reject(new Error('Code intelligence worker is disposed'))
+    }
+    if (this.externalPending.size >= MAX_PENDING_REQUESTS) {
+      return Promise.reject(new Error('Code intelligence worker queue is full'))
+    }
+    const requestId = this.nextRequestId++
+    return new Promise<number>((resolve, reject) => {
+      this.externalPending.set(requestId, { resolve, reject })
+      this.clearIdleTimer()
+      try {
+        this.send({
+          type: 'indexExternal',
+          requestId,
+          rootPath: '',
+          files
+        })
+      } catch (error) {
+        this.externalPending.delete(requestId)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    })
+  }
+
   cancel(targetRequestId: number): void {
     if (this.disposed) {
       return
@@ -137,6 +169,15 @@ export class CodeIntelligenceWorkerClient {
       this.indexResolve?.()
       return
     }
+    if (response.type === 'externalIndexed') {
+      const pending = this.externalPending.get(response.requestId)
+      if (pending) {
+        this.externalPending.delete(response.requestId)
+        pending.resolve(response.count)
+        this.scheduleIdleTeardown()
+      }
+      return
+    }
     if (response.type === 'result') {
       const pending = this.pending.get(response.requestId)
       if (pending) {
@@ -165,6 +206,10 @@ export class CodeIntelligenceWorkerClient {
       pending.reject(error)
     }
     this.pending.clear()
+    for (const pending of this.externalPending.values()) {
+      pending.reject(error)
+    }
+    this.externalPending.clear()
     this.indexReject?.(error)
     this.onStatus({
       phase: 'error',

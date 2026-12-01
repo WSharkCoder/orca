@@ -42,5 +42,10 @@ export type CodeIntelligenceApi = {
   springBeanAt: (args: CodeIntelligenceFilePositionArgs) => Promise<CodeIntelligenceResult>
   getStatus: (args: { worktreeId: string }) => Promise<IndexStatus | null>
   cancel: (args: { worktreeId: string; requestId: number }) => Promise<void>
+  indexExternal: (args: {
+    worktreeId: string
+    rootPath: string
+    files: string[]
+  }) => Promise<number>
   onStatus: (callback: (event: CodeIntelligenceStatusEvent) => void) => () => void
 }

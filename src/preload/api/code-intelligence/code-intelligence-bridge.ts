@@ -72,6 +72,7 @@ export const codeIntelligenceApi: CodeIntelligenceApi = {
     }),
   getStatus: (args) => ipcRenderer.invoke('codeIntelligence:status', args),
   cancel: (args) => ipcRenderer.invoke('codeIntelligence:cancel', args),
+  indexExternal: (args) => ipcRenderer.invoke('codeIntelligence:indexExternal', args),
   onStatus: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: CodeIntelligenceStatusEvent) =>
       callback(payload)

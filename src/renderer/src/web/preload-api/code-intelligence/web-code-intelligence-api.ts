@@ -42,6 +42,7 @@ export function createWebCodeIntelligenceApi(): CodeIntelligenceApi {
     springBeanAt: () => Promise.resolve({ type: 'springBeanAt', result: { matches: [] } }),
     getStatus: () => Promise.resolve(UNSUPPORTED_STATUS),
     cancel: () => Promise.resolve(),
+    indexExternal: () => Promise.resolve(0),
     onStatus: () => () => {}
   }
 }

@@ -9,6 +9,7 @@ import {
 } from './filesystem-auth'
 import { isDescendantOrEqual } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { getFloatingWorkspaceFileRoots } from '../../worktrees/floating-workspace-directory'
+import { getDependencySourceRoot } from '../../../java-tooling/maven/dependency-sources'
 import {
   isDeviceNamespacePath,
   isNetworkSharePath,
@@ -33,9 +34,11 @@ export async function resolveDesktopAuthorizedPath(
   store: RuntimeStore,
   options: ResolveAuthorizedPathOptions = {}
 ): Promise<string> {
+  const floating = getFloatingWorkspaceFileRoots(store)
   return resolveAuthorizedPath(targetPath, store, {
     ...options,
-    ...getFloatingWorkspaceFileRoots(store)
+    extraRoots: [...(options.extraRoots ?? []), ...floating.extraRoots, getDependencySourceRoot()],
+    exactRoots: [...(options.exactRoots ?? []), ...floating.exactRoots]
   })
 }
 

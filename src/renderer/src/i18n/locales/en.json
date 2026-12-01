@@ -31781,7 +31781,7 @@
       "empty": "Run or debug the project to see Tomcat output here."
     },
     "maven": {
-      "summary": "{{modules}} module(s) · {{jars}} classpath entries",
+      "summary": "{{modules}} module(s) · {{jars}} jars · {{sources}} sources",
       "resolveFailed": "Maven resolution failed."
     },
     "tomcat": {

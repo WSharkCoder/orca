@@ -14,6 +14,7 @@ export type MavenProjectModel = {
   pomPath: string
   modules: MavenModuleModel[]
   classpath: string[]
+  dependencySourceFiles?: string[]
   status: MavenResolutionStatus
   error?: string
   resolvedAt?: number

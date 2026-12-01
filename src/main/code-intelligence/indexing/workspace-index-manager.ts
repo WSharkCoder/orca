@@ -82,6 +82,20 @@ export class WorkspaceIndexManager {
     return entry.status
   }
 
+  async indexExternalSources(
+    worktreeId: string,
+    rootPath: string,
+    files: readonly string[]
+  ): Promise<number> {
+    await this.ensureIndex(worktreeId, rootPath)
+    const entry = this.workspaces.get(worktreeId)
+    if (!entry) {
+      return 0
+    }
+    await entry.indexed
+    return entry.client.indexExternal([...files])
+  }
+
   private async startIndex(entry: WorkspaceEntry): Promise<void> {
     try {
       const listed = await listQuickOpenFiles(

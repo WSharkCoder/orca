@@ -5,6 +5,9 @@ Maven + Spring Boot demo used by `tests/e2e/editor/code-intelligence-maven-demo.
 The Java sources are compiled by Maven. The Kotlin and Groovy files are source-only
 fixtures for Orca's indexer; this module does not configure Kotlin/Groovy compilers.
 
+Orca's Java panel resolves the Maven classpath and caches dependency source jars, so F12
+or Cmd+Click on a Spring annotation or class opens its dependency source file.
+
 Build the WAR:
 
 ```bash

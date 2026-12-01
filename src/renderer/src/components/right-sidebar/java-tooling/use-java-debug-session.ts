@@ -50,8 +50,11 @@ export function useJavaDebugSession(
     (state) => (worktreeId && state.javaBreakpointsByWorktree[worktreeId]) || NO_BREAKPOINTS
   )
   const [view, setView] = useState<JavaDebugView>(IDLE_VIEW)
-  const viewRef = useRef(view)
-  viewRef.current = view
+  const viewRef = useRef<JavaDebugView>(IDLE_VIEW)
+
+  useEffect(() => {
+    viewRef.current = view
+  }, [view])
 
   const command = useCallback(
     async (payload: Parameters<typeof window.api.javaTooling.debugCommand>[0]['command']) => {

@@ -153,6 +153,36 @@ export async function ensureFile(filePath: string, content?: string): Promise<Fi
   }
 }
 
+export async function indexExternalFiles(files: string[]): Promise<number> {
+  let count = 0
+  for (const filePath of files) {
+    if (index.getFileStub(filePath)) {
+      count += 1
+      continue
+    }
+    try {
+      const source = await readFileAsync(filePath, 'utf8')
+      if (Buffer.byteLength(source, 'utf8') > MAX_FILE_BYTES) {
+        continue
+      }
+      const language = languageForPath(filePath)
+      if (!language) {
+        continue
+      }
+      const stub = await parseFile(filePath, source, language)
+      stub.origin = 'dependency'
+      index.upsertFile(stub)
+      count += 1
+    } catch {
+      // A dependency source can disappear when Maven refreshes its local repository.
+    }
+  }
+  if (count > 0) {
+    notifyIndexChanged()
+  }
+  return count
+}
+
 export async function indexFiles(rootPath: string, files: string[]): Promise<void> {
   if (currentRoot !== rootPath) {
     currentRoot = rootPath

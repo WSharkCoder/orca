@@ -4,6 +4,7 @@ import type {
   MavenModuleModel,
   MavenProjectModel
 } from '../../../shared/java-tooling/maven/maven-project-model'
+import { ensureDependencySources } from './dependency-sources'
 import { buildMavenClasspath, resolveMavenProgram } from './maven-process'
 import { readMavenPom, type MavenPom } from './maven-pom'
 
@@ -88,11 +89,17 @@ export class MavenProjectResolver {
           }
         }
       }
+      const dependencySourceFiles = await ensureDependencySources(
+        program,
+        pomPath,
+        classpath
+      ).catch(() => [])
       const model: MavenProjectModel = {
         rootPath,
         pomPath,
         modules: poms.map(moduleModel),
         classpath,
+        dependencySourceFiles,
         status: 'ready',
         resolvedAt: Date.now()
       }
