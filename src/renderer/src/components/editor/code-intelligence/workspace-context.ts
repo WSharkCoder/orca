@@ -20,7 +20,9 @@ export function modelUriToFilePath(uri: Monaco.Uri): string {
 
 export function workspaceContextForModel(uri: Monaco.Uri): CodeIntelligenceWorkspaceContext | null {
   const state = useAppStore.getState()
-  const worktreeId = state.activeWorktreeId
+  const filePath = modelUriToFilePath(uri)
+  const worktreeId =
+    state.openFiles.find((file) => file.filePath === filePath)?.worktreeId ?? state.activeWorktreeId
   if (!worktreeId) {
     return null
   }
@@ -28,7 +30,6 @@ export function workspaceContextForModel(uri: Monaco.Uri): CodeIntelligenceWorks
   if (!worktree?.path) {
     return null
   }
-  const filePath = modelUriToFilePath(uri)
   return {
     worktreeId,
     rootPath: worktree.path,

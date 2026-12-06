@@ -3509,6 +3509,12 @@
       "suspendExitedWithoutCode": "Suspend exited with code unknown."
     }
   },
+  "javaTooling": {
+    "debug": {
+      "environment": "Environment",
+      "threads": "Threads & Variables"
+    }
+  },
   "jira": {
     "workspace": {
       "linkedCount_one": "{{count}} workspace linked to {{key}}",

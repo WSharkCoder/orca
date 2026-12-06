@@ -1,25 +1,38 @@
+import path from 'node:path'
 import type { MavenProjectModel } from '../../shared/java-tooling/maven/maven-project-model'
 import type {
   JavaBreakpoint,
   JavaDebugCommand,
   JavaDebugEvent
 } from '../../shared/java-tooling/debug/java-debug-protocol'
+import type { JavaMavenSettings } from '../../shared/java-tooling/maven/maven-settings'
 import type {
   JavaRunConfiguration,
   JavaRunLogEvent,
   JavaRunMode,
   JavaRunStatus
 } from '../../shared/java-tooling/run/java-run-configuration'
-import type { JavaDebugCommandResult } from '../../shared/java-tooling/protocol/java-tooling-protocol'
+import type {
+  JavaDebugCommandResult,
+  JavaMavenGoalResult
+} from '../../shared/java-tooling/protocol/java-tooling-protocol'
 import { JavaDebugSession } from './debug/java-debug-session'
+import { MavenClassReloader } from './debug/maven-class-reload'
 import { MavenProjectResolver } from './maven/maven-project-resolver'
+import { resolveMavenProgram, runMaven } from './maven/maven-process'
 import { JavaRunConfigStore } from './run/java-run-config-store'
+import { JavaMavenSettingsStore } from './maven/maven-settings-store'
 import { TomcatRunManager } from './run/tomcat-run-manager'
+import { SpringBootRunManager } from './run/spring-boot-run-manager'
 
 export class JavaToolingService {
   private readonly maven = new MavenProjectResolver()
   private readonly configs = new JavaRunConfigStore()
+  private readonly mavenSettings = new JavaMavenSettingsStore()
   private readonly tomcat = new TomcatRunManager()
+  private readonly springBoot = new SpringBootRunManager()
+  private readonly classReloader = new MavenClassReloader()
+  private readonly runTargets = new Map<string, 'tomcat' | 'spring-boot'>()
   private debug: { worktreeId: string; session: JavaDebugSession } | null = null
 
   constructor(
@@ -32,8 +45,47 @@ export class JavaToolingService {
     return this.maven.get(worktreeId)
   }
 
-  resolveMaven(worktreeId: string, rootPath: string): Promise<MavenProjectModel> {
-    return this.maven.resolve(worktreeId, rootPath)
+  async getEnvironment(worktreeId: string, rootPath: string): Promise<Record<string, string>> {
+    const target = this.runTargets.get(worktreeId)
+    const active =
+      target === 'spring-boot'
+        ? this.springBoot.environment(worktreeId)
+        : this.tomcat.environment(worktreeId)
+    if (active) {
+      return active
+    }
+    const config = await this.configs.get(worktreeId, rootPath, this.maven.get(worktreeId))
+    return config.environmentVariables ?? {}
+  }
+
+  async getMavenSettings(worktreeId: string): Promise<JavaMavenSettings> {
+    return this.mavenSettings.get(worktreeId)
+  }
+
+  async saveMavenSettings(
+    worktreeId: string,
+    settings: JavaMavenSettings
+  ): Promise<JavaMavenSettings> {
+    const saved = await this.mavenSettings.save(worktreeId, settings)
+    this.maven.dispose(worktreeId)
+    return saved
+  }
+
+  async resolveMaven(worktreeId: string, rootPath: string): Promise<MavenProjectModel> {
+    return this.maven.resolve(worktreeId, rootPath, await this.mavenSettings.get(worktreeId))
+  }
+
+  async runMavenGoal(
+    worktreeId: string,
+    rootPath: string,
+    goal: string
+  ): Promise<JavaMavenGoalResult> {
+    const model = this.maven.get(worktreeId)
+    const pomPath = model?.pomPath ?? path.join(rootPath, 'pom.xml')
+    const settings = await this.mavenSettings.get(worktreeId)
+    const program = await resolveMavenProgram(rootPath, settings)
+    const result = await runMaven(program, rootPath, ['-f', pomPath, goal], settings)
+    return { code: result.code, stdout: result.stdout, stderr: result.stderr }
   }
 
   async getRunConfiguration(worktreeId: string, rootPath: string): Promise<JavaRunConfiguration> {
@@ -49,7 +101,9 @@ export class JavaToolingService {
   }
 
   runStatus(worktreeId: string): JavaRunStatus {
-    return this.tomcat.status(worktreeId)
+    return this.runTargets.get(worktreeId) === 'spring-boot'
+      ? this.springBoot.status(worktreeId)
+      : this.tomcat.status(worktreeId)
   }
 
   async startRun(
@@ -59,39 +113,65 @@ export class JavaToolingService {
     config: JavaRunConfiguration,
     breakpoints: readonly JavaBreakpoint[]
   ): Promise<JavaRunStatus> {
+    const mavenSettings = await this.mavenSettings.get(worktreeId)
     let model = this.maven.get(worktreeId)
     if (!model || model.status !== 'ready') {
-      model = await this.maven.resolve(worktreeId, rootPath)
+      model = await this.maven.resolve(worktreeId, rootPath, mavenSettings)
     }
     if (model.status !== 'ready') {
       throw new Error(model.error ?? 'Maven project could not be resolved.')
     }
     await this.disconnectDebug()
     const saved = await this.configs.save(worktreeId, rootPath, model, config)
-    const status = await this.tomcat.start(worktreeId, rootPath, saved, model, mode, {
-      onLog: (event) => this.emitLog(event),
-      onStatus: (next) => this.emitStatus(worktreeId, next)
-    })
+    const target = saved.activeTarget === 'spring-boot' ? 'spring-boot' : 'tomcat'
+    this.runTargets.set(worktreeId, target)
+    const callbacks = {
+      onLog: (event: JavaRunLogEvent) => this.emitLog(event),
+      onStatus: (next: JavaRunStatus) => this.emitStatus(worktreeId, next)
+    }
+    let status: JavaRunStatus
+    try {
+      status =
+        target === 'spring-boot' && saved.springBoot
+          ? await this.springBoot.start(worktreeId, rootPath, saved.springBoot, mode, callbacks)
+          : await this.tomcat.start(worktreeId, rootPath, saved, model, mode, callbacks)
+    } catch (error) {
+      this.runTargets.delete(worktreeId)
+      throw error
+    }
     if (mode !== 'debug') {
       return status
     }
+    const debugPort =
+      target === 'spring-boot' && saved.springBoot ? saved.springBoot.debugPort : saved.debugPort
+    const jdkHome =
+      target === 'spring-boot' && saved.springBoot ? saved.springBoot.jdkHome : saved.jdkHome
     try {
       let session: JavaDebugSession | null = null
-      session = await JavaDebugSession.attach('127.0.0.1', saved.debugPort, {
-        onEvent: (event) => {
-          if (event.type === 'disconnected' && session && this.debug?.session === session) {
-            this.debug = null
+      session = await JavaDebugSession.attach(
+        '127.0.0.1',
+        debugPort,
+        {
+          onEvent: (event) => {
+            if (event.type === 'disconnected' && session && this.debug?.session === session) {
+              this.debug = null
+            }
+            this.emitDebugEvent(worktreeId, event)
           }
-          this.emitDebugEvent(worktreeId, event)
-        }
-      })
+        },
+        jdkHome
+      )
       this.debug = { worktreeId, session }
+      await this.classReloader.capture(worktreeId, model).catch(() => {})
       await session.setBreakpoints(breakpoints)
       await session.resume()
       this.emitDebugEvent(worktreeId, { type: 'ready' })
       return status
     } catch (error) {
-      await this.tomcat.stop(worktreeId)
+      await (target === 'spring-boot'
+        ? this.springBoot.stop(worktreeId)
+        : this.tomcat.stop(worktreeId))
+      this.runTargets.delete(worktreeId)
       throw error
     }
   }
@@ -108,6 +188,9 @@ export class JavaToolingService {
       case 'resume':
         await session.resume()
         return {}
+      case 'pause':
+        await session.pause()
+        return {}
       case 'step':
         await session.step(command.kind, command.threadId)
         return {}
@@ -120,6 +203,37 @@ export class JavaToolingService {
       case 'setBreakpoints':
         await session.setBreakpoints(command.breakpoints)
         return {}
+      case 'setMuted':
+        await session.setMuted(command.muted)
+        return {}
+      case 'dropFrame':
+        await session.dropFrame(command.threadId, command.frameIndex)
+        return {}
+      case 'evaluate':
+        return {
+          evaluated: await session.evaluate(
+            command.threadId,
+            command.frameIndex,
+            command.expression
+          )
+        }
+      case 'reloadClasses': {
+        const model = this.maven.get(worktreeId)
+        if (!model) {
+          throw new Error('Maven project is not resolved.')
+        }
+        const result = await this.classReloader.reload({
+          worktreeId,
+          model,
+          settings: await this.mavenSettings.get(worktreeId),
+          session
+        })
+        return {
+          redefined: result.redefined,
+          redefinedFailed: result.failed,
+          classesChanged: result.changed
+        }
+      }
       case 'disconnect':
         await this.disconnectDebug()
         return {}
@@ -127,8 +241,13 @@ export class JavaToolingService {
   }
 
   async stopRun(worktreeId: string): Promise<JavaRunStatus> {
+    this.classReloader.clear(worktreeId)
     await this.disconnectDebug()
-    return this.tomcat.stop(worktreeId)
+    const target = this.runTargets.get(worktreeId)
+    this.runTargets.delete(worktreeId)
+    return target === 'spring-boot'
+      ? this.springBoot.stop(worktreeId)
+      : this.tomcat.stop(worktreeId)
   }
 
   private async disconnectDebug(): Promise<void> {

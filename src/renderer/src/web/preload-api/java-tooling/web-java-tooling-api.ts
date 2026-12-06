@@ -44,8 +44,27 @@ export function createWebJavaToolingApi(): JavaToolingApi {
         )
       }),
     mavenModel: () => Promise.resolve(null),
+    getMavenSettings: (args) =>
+      Promise.resolve({
+        worktreeId: args.worktreeId,
+        mavenHome: '',
+        userSettingsPath: '',
+        localRepository: '',
+        offline: false
+      }),
+    saveMavenSettings: (args) => Promise.resolve(args.settings),
+    runMavenGoal: () =>
+      Promise.reject(
+        new Error(
+          translate(
+            'javaTooling.webUnsupported',
+            'Java tooling is not available in the web client.'
+          )
+        )
+      ),
     getRunConfiguration: (args) => Promise.resolve(defaultConfig(args.worktreeId)),
     saveRunConfiguration: (args) => Promise.resolve(args.config),
+    getEnvironment: () => Promise.resolve({}),
     startRun: () => Promise.resolve(failedStatus()),
     stopRun: () => Promise.resolve({ state: 'idle', mode: null }),
     runStatus: () => Promise.resolve({ state: 'idle', mode: null }),

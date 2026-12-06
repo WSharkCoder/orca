@@ -1,4 +1,5 @@
 import type { MavenProjectModel } from '../maven/maven-project-model'
+import type { JavaMavenSettings } from '../maven/maven-settings'
 import type {
   JavaRunConfiguration,
   JavaRunLogEvent,
@@ -19,6 +20,12 @@ export type JavaToolingWorkspace = {
   rootPath: string
 }
 
+export type JavaMavenGoalResult = {
+  code: number | null
+  stdout: string
+  stderr: string
+}
+
 export type JavaRunStartPayload = JavaToolingWorkspace & {
   mode: JavaRunMode
   config: JavaRunConfiguration
@@ -33,11 +40,21 @@ export type JavaDebugCommandResult = {
   threads?: JavaDebugThread[]
   frames?: JavaDebugFrame[]
   variables?: JavaDebugVariable[]
+  evaluated?: { value: string; typeName: string }
+  redefined?: number
+  redefinedFailed?: number
+  classesChanged?: number
 }
 
 export type JavaToolingApi = {
   resolveMaven: (args: JavaToolingWorkspace) => Promise<MavenProjectModel>
   mavenModel: (args: JavaToolingWorkspace) => Promise<MavenProjectModel | null>
+  getMavenSettings: (args: JavaToolingWorkspace) => Promise<JavaMavenSettings>
+  saveMavenSettings: (
+    args: JavaToolingWorkspace & { settings: JavaMavenSettings }
+  ) => Promise<JavaMavenSettings>
+  runMavenGoal: (args: JavaToolingWorkspace & { goal: string }) => Promise<JavaMavenGoalResult>
+  getEnvironment: (args: JavaToolingWorkspace) => Promise<Record<string, string>>
   getRunConfiguration: (args: JavaToolingWorkspace) => Promise<JavaRunConfiguration>
   saveRunConfiguration: (
     args: JavaToolingWorkspace & { config: JavaRunConfiguration }

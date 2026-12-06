@@ -29,16 +29,16 @@ async function bridgeSourcePath(): Promise<string> {
   throw new Error('Java debug bridge source is missing from this Orca build.')
 }
 
-export function javaExecutable(): string {
-  const home = process.env.JAVA_HOME?.trim()
+export function javaExecutable(javaHome?: string): string {
+  const home = javaHome?.trim() || process.env.JAVA_HOME?.trim()
   if (home) {
     return path.join(home, 'bin', process.platform === 'win32' ? 'java.exe' : 'java')
   }
   return process.platform === 'win32' ? 'java.exe' : 'java'
 }
 
-function javacExecutable(): string {
-  const home = process.env.JAVA_HOME?.trim()
+function javacExecutable(javaHome?: string): string {
+  const home = javaHome?.trim() || process.env.JAVA_HOME?.trim()
   if (home) {
     return path.join(home, 'bin', process.platform === 'win32' ? 'javac.exe' : 'javac')
   }
@@ -46,10 +46,14 @@ function javacExecutable(): string {
 }
 
 /** Compile once per bridge source revision; a JRE-only host reports a clear debug error. */
-export async function ensureDebugBridgeClasses(): Promise<string> {
+export async function ensureDebugBridgeClasses(javaHome?: string): Promise<string> {
   const source = await bridgeSourcePath()
   const content = await readFile(source)
-  const revision = createHash('sha1').update(content).digest('hex').slice(0, 16)
+  const jdk = createHash('sha1')
+    .update(javaHome?.trim() || process.env.JAVA_HOME?.trim() || 'default')
+    .digest('hex')
+    .slice(0, 8)
+  const revision = `${createHash('sha1').update(content).digest('hex').slice(0, 16)}-${jdk}`
   const output = path.join(getProfileUserDataPath(), 'java-tooling', 'debug-bridge', revision)
   if (await isFile(path.join(output, 'JavaDebugBridge.class'))) {
     return output
@@ -57,7 +61,7 @@ export async function ensureDebugBridgeClasses(): Promise<string> {
   await mkdir(output, { recursive: true })
   const compiled = await runProcess(
     {
-      program: javacExecutable(),
+      program: javacExecutable(javaHome),
       args: ['-d', output, source],
       cwd: output,
       timeoutMs: 60_000,

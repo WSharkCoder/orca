@@ -235,9 +235,17 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     ) {
       return
     }
+    const target = event.target.position
+    if (!target) {
+      return
+    }
     event.event.preventDefault()
     event.event.stopPropagation()
-    void navigateToDefinition(editorInstance, { silentNoResult: true })
+    // Monaco updates the caret on mouseup, so a mousedown definition request must use the pointer position.
+    void navigateToDefinition(editorInstance, {
+      silentNoResult: true,
+      position: { line: target.lineNumber, column: target.column }
+    })
   })
   const onLargeTextPaste = (event: ClipboardEvent): void => {
     if (!event.composedPath().includes(editorDomNode)) {

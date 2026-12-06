@@ -1,15 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { Coffee, Loader2, RefreshCw } from 'lucide-react'
-import type {
-  JavaRunConfiguration,
-  JavaRunStatus
-} from '../../../../../shared/java-tooling/run/java-run-configuration'
-import { useAppStore } from '@/store'
-import { useTranslate } from '@/i18n/use-translate'
+import { Check, Download, Loader2, Settings } from 'lucide-react'
+import type { JavaRunStatus } from '../../../../../shared/java-tooling/run/java-run-configuration'
+import { IdeaIcon } from '@/components/icons/IdeaIcon'
 import { Button } from '@/components/ui/button'
-import { JavaTomcatForm } from './JavaTomcatForm'
-import { JavaDebugView } from './JavaDebugView'
-import { useJavaToolingPanel } from './use-java-tooling-panel'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useJavaTooling } from './java-tooling-context'
+import { JavaMavenTree } from './JavaMavenTree'
 
 function stateLabel(t: ReturnType<typeof useTranslate>, status: JavaRunStatus): string {
   switch (status.state) {
@@ -20,7 +16,9 @@ function stateLabel(t: ReturnType<typeof useTranslate>, status: JavaRunStatus): 
     case 'starting':
       return t('javaTooling.status.starting', 'Starting')
     case 'running':
-      return t('javaTooling.status.running', 'Running')
+      return status.mode === 'debug'
+        ? t('javaTooling.status.debugging', 'Debugging')
+        : t('javaTooling.status.running', 'Running')
     case 'failed':
       return t('javaTooling.status.failed', 'Failed')
     case 'stopped':
@@ -28,111 +26,185 @@ function stateLabel(t: ReturnType<typeof useTranslate>, status: JavaRunStatus): 
   }
 }
 
-function JavaRunOutput({ log, status }: { log: string; status: JavaRunStatus }): React.JSX.Element {
-  const t = useTranslate()
-  const ref = useRef<HTMLPreElement>(null)
-  useEffect(() => {
-    const element = ref.current
-    if (element) {
-      element.scrollTop = element.scrollHeight
-    }
-  }, [log])
-  return (
-    <div className="flex min-h-0 flex-1 flex-col border-t border-border/60">
-      <div className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-muted-foreground">
-        <span>{t('javaTooling.output.title', 'Run output')}</span>
-        {status.url ? <span className="truncate text-foreground/70">{status.url}</span> : null}
-      </div>
-      <pre
-        ref={ref}
-        className="scrollbar-sleek m-0 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3 pb-3 font-mono text-[11px] leading-relaxed text-muted-foreground"
-      >
-        {log ||
-          t('javaTooling.output.empty', 'Run or debug the project to see Tomcat output here.')}
-      </pre>
-    </div>
-  )
-}
-
 export function JavaToolingPanel(): React.JSX.Element {
   const t = useTranslate()
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
-  const worktree = useAppStore((state) =>
-    activeWorktreeId ? state.getKnownWorktreeById(activeWorktreeId) : null
-  )
-  const rootPath = worktree?.path ?? ''
-  const panel = useJavaToolingPanel(activeWorktreeId, rootPath)
-  const [draft, setDraft] = useState<JavaRunConfiguration | null>(null)
-
-  useEffect(() => {
-    if (panel.config) {
-      setDraft(panel.config)
-    }
-  }, [panel.config])
-
+  const panel = useJavaTooling()
+  const model = panel.model
+  const module = model?.modules[0]
+  const config = panel.config
+  const springBootConfig = config?.activeTarget === 'spring-boot' ? config.springBoot : null
   const status = panel.status
-  const busy = panel.busy || status.state === 'building' || status.state === 'starting'
   const running =
     status.state === 'building' || status.state === 'starting' || status.state === 'running'
+  const jars = model?.classpath ?? []
+  const sources = model?.dependencySourceFiles?.length ?? 0
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
-        <Coffee className="size-4 text-muted-foreground" />
+    <div className="flex min-h-0 flex-1 flex-col" data-slot="java-tooling-panel">
+      <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2.5">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-xs font-medium">
-            {panel.model?.modules[0]?.artifactId ??
-              t('javaTooling.panel.title', 'Java / Maven project')}
-          </div>
-          <div className="truncate text-[11px] text-muted-foreground">
-            {stateLabel(t, status)}
-            {status.message ? ` · ${status.message}` : ''}
+          <div className="truncate text-xs font-medium">{t('javaTooling.panel.tab', 'Java')}</div>
+          <div className="truncate text-[10px] text-muted-foreground">
+            {module?.artifactId ?? t('javaTooling.panel.title', 'Java / Maven project')}
+            {module?.packaging ? ` · ${module.packaging}` : ''}
           </div>
         </div>
         <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label={t('javaTooling.panel.refresh', 'Resolve Maven dependencies')}
+          size="toolbar"
+          variant="outline"
           onClick={() => void panel.resolveMaven()}
           disabled={panel.busy}
+          title={t('javaTooling.maven.sync', 'Sync')}
         >
-          {panel.busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+          {panel.busy ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <IdeaIcon name="mavenSync" size={14} />
+          )}
+          {t('javaTooling.maven.sync', 'Sync')}
+        </Button>
+        <Button
+          size="icon-toolbar"
+          variant="ghost"
+          onClick={() => void panel.resolveMaven()}
+          disabled={panel.busy}
+          aria-label={t('javaTooling.maven.downloadSources', 'Download Sources')}
+          title={t('javaTooling.maven.downloadSources', 'Download Sources')}
+        >
+          <Download />
+        </Button>
+        <Button
+          size="icon-toolbar"
+          variant="ghost"
+          onClick={() => void panel.runMavenGoal('package')}
+          disabled={panel.busy || panel.mavenGoal !== null}
+          aria-label={t('javaTooling.maven.runBuild', 'Run Maven Build')}
+          title={t('javaTooling.maven.runBuild', 'Run Maven Build')}
+        >
+          {panel.mavenGoal === 'package' ? (
+            <Loader2 className="animate-spin" />
+          ) : (
+            <IdeaIcon name="run" size={15} />
+          )}
         </Button>
       </div>
 
-      <div className="border-b border-border/60 px-3 py-2 text-[11px] text-muted-foreground">
-        {panel.model?.status === 'failed'
-          ? panel.model.error
-          : t(
-              'javaTooling.maven.summary',
-              '{{modules}} module(s) · {{jars}} jars · {{sources}} sources',
-              {
-                modules: panel.model?.modules.length ?? 0,
-                jars: panel.model?.classpath.length ?? 0,
-                sources: panel.model?.dependencySourceFiles?.length ?? 0
-              }
-            )}
+      <div className="flex items-center gap-1.5 border-b border-border/60 px-3 py-2 text-[11px]">
+        <span
+          className={cn(
+            'size-1.5 rounded-full',
+            model?.status === 'failed' ? 'bg-destructive' : 'bg-status-success'
+          )}
+        />
+        <span className="font-medium text-foreground">{t('javaTooling.maven.label', 'Maven')}</span>
+        <span className="truncate text-muted-foreground">
+          {model?.status === 'failed'
+            ? model.error
+            : t('javaTooling.maven.counts', '{{jars}} jars · {{sources}} sources', {
+                jars: jars.length,
+                sources: String(sources)
+              })}
+        </span>
+        <span className="ml-auto shrink-0 text-[10px] text-status-success">
+          {model?.status === 'ready' ? t('javaTooling.maven.syncedShort', 'Synced') : ''}
+        </span>
       </div>
 
-      {draft ? (
-        <JavaTomcatForm
-          config={draft}
-          disabled={busy}
-          running={running}
-          onChange={setDraft}
-          onSave={() => void panel.saveConfig(draft)}
-          onRun={() => void panel.start('run', draft)}
-          onDebug={() => void panel.start('debug', draft)}
-          onStop={() => void panel.stop()}
-        />
-      ) : (
-        <div className="px-3 py-4 text-center text-xs text-muted-foreground">
-          {t('javaTooling.panel.loading', 'Loading Maven project…')}
-        </div>
-      )}
+      <JavaMavenTree />
 
-      <JavaDebugView debug={panel.debug} />
-      <JavaRunOutput log={panel.log} status={status} />
+      <div className="border-t border-border/60 p-2.5">
+        <div className="rounded-md border border-border/60 bg-background/40 p-2.5">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-[11px] font-medium text-foreground">
+              {springBootConfig?.name ?? t('javaTooling.tomcat.localConfig', 'Tomcat Local')}
+            </span>
+            <span
+              className={cn(
+                'size-1.5 rounded-full',
+                running ? 'bg-status-success' : 'bg-muted-foreground/40'
+              )}
+            />
+            <span className="text-[10px] text-muted-foreground">{stateLabel(t, status)}</span>
+            <span className="ml-auto text-[10px] text-muted-foreground">
+              {springBootConfig
+                ? `:${springBootConfig.httpPort}`
+                : config
+                  ? `:${config.httpPort}`
+                  : ''}
+            </span>
+          </div>
+          <div className="mt-1 truncate text-[10px] text-muted-foreground">
+            {status.url ??
+              (springBootConfig
+                ? `${t('javaTooling.springBoot.httpPort', 'Server port')} :${springBootConfig.httpPort} · ${t(
+                    'javaTooling.tomcat.debugShort',
+                    'Debug'
+                  )} :${springBootConfig.debugPort}`
+                : config
+                  ? `${t('javaTooling.tomcat.contextShort', 'Context')} ${config.contextPath} · ${t(
+                      'javaTooling.tomcat.debugShort',
+                      'Debug'
+                    )} :${config.debugPort}`
+                  : t('javaTooling.tomcat.notConfigured', 'Tomcat is not configured yet.'))}
+          </div>
+          <div className="mt-2 flex items-center gap-1">
+            <Button
+              size="icon-toolbar"
+              variant="ghost"
+              disabled={!config || panel.busy || running}
+              onClick={() => config && void panel.start('run', config)}
+              aria-label={t('javaTooling.tomcat.run', 'Run on Tomcat')}
+              title={`${t('javaTooling.tomcat.run', 'Run on Tomcat')} · ${t('javaTooling.shortcuts.run', 'Ctrl R')}`}
+            >
+              <IdeaIcon name="run" size={16} />
+            </Button>
+            <Button
+              size="icon-toolbar"
+              variant="ghost"
+              disabled={!config || panel.busy || running}
+              onClick={() => config && void panel.start('debug', config)}
+              aria-label={t('javaTooling.tomcat.debug', 'Debug on Tomcat')}
+              title={`${t('javaTooling.tomcat.debug', 'Debug on Tomcat')} · ${t('javaTooling.shortcuts.debug', 'Ctrl D')}`}
+            >
+              <IdeaIcon name="debug" size={16} />
+            </Button>
+            {running ? (
+              <Button
+                size="toolbar"
+                variant="ghost"
+                onClick={() => void panel.stop()}
+                aria-label={t('javaTooling.tomcat.stop', 'Stop Tomcat')}
+                title={`${t('javaTooling.tomcat.stop', 'Stop Tomcat')} · ${t('javaTooling.shortcuts.stop', 'Cmd F2')}`}
+              >
+                <IdeaIcon name="stop" size={16} />
+                {t('javaTooling.stop', 'Stop')}
+              </Button>
+            ) : null}
+            <Button
+              size="icon-toolbar"
+              variant="outline"
+              className="ml-auto"
+              onClick={panel.openConfigDialog}
+              aria-label={t('javaTooling.tomcat.configure', 'Configure Tomcat')}
+              title={t('javaTooling.tomcat.configure', 'Configure Tomcat')}
+            >
+              <Settings className="size-3.5" />
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 border-t border-border/60 px-3 py-1.5 text-[10px] text-muted-foreground">
+        {model?.status === 'ready' ? (
+          <Check className="size-3 text-status-success" />
+        ) : (
+          <span className="size-1.5 rounded-full bg-muted-foreground/40" />
+        )}
+        {model?.status === 'ready'
+          ? t('javaTooling.maven.synced', 'Maven synced')
+          : t('javaTooling.maven.notSynced', 'Maven not synced')}
+        <span className="ml-auto">{module?.packaging?.toUpperCase() ?? ''}</span>
+      </div>
     </div>
   )
 }

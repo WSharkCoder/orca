@@ -5,7 +5,11 @@ import type {
   MavenProjectModel
 } from '../../../shared/java-tooling/maven/maven-project-model'
 import { ensureDependencySources } from './dependency-sources'
-import { buildMavenClasspath, resolveMavenProgram } from './maven-process'
+import {
+  buildMavenClasspath,
+  resolveMavenProgram,
+  type MavenCommandSettings
+} from './maven-process'
 import { readMavenPom, type MavenPom } from './maven-pom'
 
 async function exists(candidate: string): Promise<boolean> {
@@ -26,6 +30,28 @@ function moduleModel(pom: MavenPom): MavenModuleModel {
     testSourceRoots: pom.testSourceRoots,
     warPath: null
   }
+}
+
+/** Derives Maven coordinates from the local repository layout: group/path/artifact/version/file. */
+export function mavenCoordinates(jarPath: string): {
+  groupId: string
+  artifactId: string
+  version: string
+} {
+  const normalized = jarPath.replace(/\\/g, '/')
+  const marker = normalized.lastIndexOf('/repository/')
+  const relative = marker === -1 ? normalized : normalized.slice(marker + '/repository/'.length)
+  const segments = relative.split('/')
+  if (segments.length >= 4) {
+    const version = segments.at(-2) ?? ''
+    const artifactId = segments.at(-3) ?? ''
+    const groupId = segments.slice(0, -3).join('.')
+    if (groupId && artifactId && version) {
+      return { groupId, artifactId, version }
+    }
+  }
+  const name = segments.at(-1)?.replace(/\.jar$/i, '') ?? jarPath
+  return { groupId: '', artifactId: name, version: '' }
 }
 
 async function collectPoms(pomPath: string, seen: Set<string>, result: MavenPom[]): Promise<void> {
@@ -52,7 +78,11 @@ export class MavenProjectResolver {
     return this.models.get(worktreeId) ?? null
   }
 
-  async resolve(worktreeId: string, rootPath: string): Promise<MavenProjectModel> {
+  async resolve(
+    worktreeId: string,
+    rootPath: string,
+    settings?: MavenCommandSettings
+  ): Promise<MavenProjectModel> {
     const pomPath = path.join(rootPath, 'pom.xml')
     if (!(await exists(pomPath))) {
       const missing: MavenProjectModel = {
@@ -77,29 +107,42 @@ export class MavenProjectResolver {
     this.models.set(worktreeId, resolving)
 
     try {
-      const program = await resolveMavenProgram(rootPath)
+      const program = await resolveMavenProgram(rootPath, settings)
       const poms: MavenPom[] = []
       await collectPoms(pomPath, new Set(), poms)
       const classpath: string[] = []
       for (const pom of poms) {
-        const entries = await buildMavenClasspath(program, pom.pomPath)
+        const entries = await buildMavenClasspath(program, pom.pomPath, settings)
         for (const entry of entries) {
           if (!classpath.includes(entry)) {
             classpath.push(entry)
           }
         }
       }
-      const dependencySourceFiles = await ensureDependencySources(
+      const sourceIndex = await ensureDependencySources(
         program,
         pomPath,
-        classpath
-      ).catch(() => [])
+        classpath,
+        settings
+      ).catch(() => ({
+        files: [],
+        byJar: {},
+        sourceJarByJar: {}
+      }))
+      const dependencies = classpath.map((jarPath) => ({
+        jarPath,
+        name: path.basename(jarPath).replace(/\.jar$/i, ''),
+        ...mavenCoordinates(jarPath),
+        sourceJarPath: sourceIndex.sourceJarByJar[jarPath] ?? null,
+        sourceFiles: sourceIndex.byJar[jarPath] ?? []
+      }))
       const model: MavenProjectModel = {
         rootPath,
         pomPath,
         modules: poms.map(moduleModel),
         classpath,
-        dependencySourceFiles,
+        dependencies,
+        dependencySourceFiles: sourceIndex.files,
         status: 'ready',
         resolvedAt: Date.now()
       }

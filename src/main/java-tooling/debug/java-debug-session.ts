@@ -11,6 +11,7 @@ import type {
 } from '../../../shared/java-tooling/debug/java-debug-protocol'
 import type { JavaDebugCommandResult } from '../../../shared/java-tooling/protocol/java-tooling-protocol'
 import { ensureDebugBridgeClasses, javaExecutable } from './java-debug-bridge'
+import { parseFrames, parseThreads, parseVariables, unescape } from './java-debug-line-parse'
 
 type Pending = {
   resolve: (result: JavaDebugCommandResult) => void
@@ -20,58 +21,6 @@ type Pending = {
 
 type DebugCallbacks = {
   onEvent: (event: JavaDebugEvent) => void
-}
-
-function unescape(value: string): string {
-  return value
-    .replace(/\\n/g, '\n')
-    .replace(/\\r/g, '\r')
-    .replace(/\\t/g, '\t')
-    .replace(/\\\\/g, '\\')
-}
-
-function parseThreads(payload: string): JavaDebugThread[] {
-  return payload
-    .split(',')
-    .filter(Boolean)
-    .map((row) => {
-      const [id, name, suspended] = row.split(':')
-      return {
-        id: Number(id),
-        name: unescape(name ?? ''),
-        suspended: suspended === '1'
-      }
-    })
-}
-
-function parseFrames(payload: string): JavaDebugFrame[] {
-  return payload
-    .split(',')
-    .filter(Boolean)
-    .map((row) => {
-      const [index, className, methodName, sourceName, line] = row.split(':')
-      return {
-        index: Number(index),
-        className: unescape(className ?? ''),
-        methodName: unescape(methodName ?? ''),
-        sourceName: unescape(sourceName ?? ''),
-        line: Number(line)
-      }
-    })
-}
-
-function parseVariables(payload: string): JavaDebugVariable[] {
-  return payload
-    .split(',')
-    .filter(Boolean)
-    .map((row) => {
-      const [name, typeName, value] = row.split(':')
-      return {
-        name: unescape(name ?? ''),
-        typeName: unescape(typeName ?? ''),
-        value: unescape(value ?? '')
-      }
-    })
 }
 
 /** A line-protocol client for the JavaDebugBridge JDI helper. */
@@ -103,11 +52,12 @@ export class JavaDebugSession {
   static async attach(
     host: string,
     port: number,
-    callbacks: DebugCallbacks
+    callbacks: DebugCallbacks,
+    javaHome?: string
   ): Promise<JavaDebugSession> {
-    const classes = await ensureDebugBridgeClasses()
+    const classes = await ensureDebugBridgeClasses(javaHome)
     const child = spawnProcess({
-      program: javaExecutable(),
+      program: javaExecutable(javaHome),
       args: ['-cp', classes, 'JavaDebugBridge', host, String(port)],
       stdio: ['pipe', 'pipe', 'pipe'],
       detached: process.platform !== 'win32'
@@ -116,11 +66,30 @@ export class JavaDebugSession {
   }
 
   async setBreakpoints(breakpoints: readonly JavaBreakpoint[]): Promise<void> {
-    const encoded = breakpoints
-      .filter((breakpoint) => breakpoint.enabled)
+    const enabled = breakpoints.filter((breakpoint) => breakpoint.enabled)
+    const lineEntries = enabled
+      .filter((breakpoint) => (breakpoint.kind ?? 'line') === 'line')
       .map((breakpoint) => `${breakpoint.sourceName}:${breakpoint.line}`)
+    const methodEntries = enabled.filter(
+      (breakpoint) => breakpoint.kind === 'method' && breakpoint.methodName
+    )
+    const methods = methodEntries
+      .filter((breakpoint) => breakpoint.className)
+      .map((breakpoint) => `${breakpoint.className}:${breakpoint.methodName}`)
       .join(',')
-    await this.send('SET_BREAKPOINTS', [encoded])
+    // Top-level Kotlin/Groovy functions have no class to filter on; a line at the declaration still stops at entry.
+    for (const breakpoint of methodEntries) {
+      if (!breakpoint.className) {
+        lineEntries.push(`${breakpoint.sourceName}:${breakpoint.line}`)
+      }
+    }
+    const exception = enabled.find((breakpoint) => breakpoint.kind === 'exception')
+    const exceptionFlags = exception
+      ? `${exception.caught === false ? '0' : '1'}:${exception.uncaught === false ? '0' : '1'}`
+      : ''
+    await this.send('SET_BREAKPOINTS', [lineEntries.join(',')])
+    await this.send('SET_METHOD_BREAKPOINTS', [methods])
+    await this.send('SET_EXCEPTION_BREAKPOINTS', [exceptionFlags])
   }
 
   async resume(): Promise<void> {
@@ -129,6 +98,37 @@ export class JavaDebugSession {
 
   async step(kind: JavaStepKind, threadId: number): Promise<void> {
     await this.send('STEP', [kind.toUpperCase(), String(threadId)])
+  }
+
+  async pause(): Promise<void> {
+    await this.send('PAUSE')
+  }
+
+  async setMuted(muted: boolean): Promise<void> {
+    await this.send('MUTE_BREAKPOINTS', [muted ? 'true' : 'false'])
+  }
+
+  async dropFrame(threadId: number, frameIndex: number): Promise<void> {
+    await this.send('DROP_FRAME', [String(threadId), String(frameIndex)])
+  }
+
+  async evaluate(
+    threadId: number,
+    frameIndex: number,
+    expression: string
+  ): Promise<{ value: string; typeName: string }> {
+    const encoded = Buffer.from(expression, 'utf8').toString('base64')
+    return (await this.send('EVALUATE', [String(threadId), String(frameIndex), encoded])).evaluated!
+  }
+
+  async redefineClasses(entries: readonly { className: string; bytes: Buffer }[]): Promise<number> {
+    if (entries.length === 0) {
+      return 0
+    }
+    const payload = entries
+      .map((entry) => `${entry.className}:${entry.bytes.toString('base64')}`)
+      .join(',')
+    return (await this.send('REDEFINE', [payload], 60_000)).redefined ?? 0
   }
 
   async threads(): Promise<JavaDebugThread[]> {
@@ -156,7 +156,11 @@ export class JavaDebugSession {
     await signalProcessTree(this.child, 'SIGTERM')
   }
 
-  private send(command: string, args: readonly string[] = []): Promise<JavaDebugCommandResult> {
+  private send(
+    command: string,
+    args: readonly string[] = [],
+    timeoutMs = 15_000
+  ): Promise<JavaDebugCommandResult> {
     if (this.disposed) {
       return Promise.reject(new Error('Java debug session is not running.'))
     }
@@ -165,7 +169,7 @@ export class JavaDebugSession {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         reject(new Error(`Java debug command timed out: ${command}`))
-      }, 15_000)
+      }, timeoutMs)
       this.pending.set(id, { resolve, reject, timer })
       this.child.stdin?.write(`${id}\t${command}${args.length ? `\t${args.join('\t')}` : ''}\n`)
     })
@@ -209,6 +213,19 @@ export class JavaDebugSession {
       pending.resolve({ frames: parseFrames(parts[2] ?? '') })
     } else if (parts[1] === 'VARIABLES') {
       pending.resolve({ variables: parseVariables(parts[2] ?? '') })
+    } else if (parts[1] === 'EVALUATED') {
+      pending.resolve({
+        evaluated: {
+          typeName: unescape(parts[2] ?? ''),
+          value: unescape(parts[3] ?? '')
+        }
+      })
+    } else if (parts[1] === 'REDEFINED') {
+      const [applied, failed] = (parts[2] ?? '').split(':')
+      pending.resolve({
+        redefined: Number(applied) || 0,
+        redefinedFailed: Number(failed) || 0
+      })
     } else {
       pending.resolve({})
     }
@@ -222,12 +239,33 @@ export class JavaDebugSession {
       this.callbacks.onEvent({ type: 'disconnected' })
       return
     }
-    if (parts[2] !== 'BREAKPOINT' && parts[2] !== 'STEP') {
+    if (parts[2] === 'PAUSED') {
+      return
+    }
+    if (
+      parts[2] !== 'BREAKPOINT' &&
+      parts[2] !== 'STEP' &&
+      parts[2] !== 'PAUSE' &&
+      parts[2] !== 'FRAME' &&
+      parts[2] !== 'METHOD' &&
+      parts[2] !== 'EXCEPTION'
+    ) {
       return
     }
     this.callbacks.onEvent({
       type: 'location',
-      kind: parts[2] === 'BREAKPOINT' ? 'breakpoint' : 'step',
+      kind:
+        parts[2] === 'BREAKPOINT'
+          ? 'breakpoint'
+          : parts[2] === 'PAUSE'
+            ? 'pause'
+            : parts[2] === 'FRAME'
+              ? 'frame'
+              : parts[2] === 'METHOD'
+                ? 'method'
+                : parts[2] === 'EXCEPTION'
+                  ? 'exception'
+                  : 'step',
       location: {
         threadId: Number(parts[3]),
         sourceName: unescape(parts[4] ?? ''),

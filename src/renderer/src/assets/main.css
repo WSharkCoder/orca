@@ -2026,18 +2026,68 @@ html.native-shell .app-layout {
   visibility: hidden;
 }
 
-/* IDEA-style breakpoint dot in Monaco's glyph lane; disabled breakpoints stay dimmed. */
+/* IDEA toggles a breakpoint from the line number too, not only the glyph strip. */
+.editor-breakpoint-gutter .margin-view-overlays .line-numbers {
+  cursor: pointer;
+}
+
+/* IDEA-style paused-line highlight; the breakpoint dot stays in the glyph lane. */
+.monaco-editor .orca-java-debug-current-line {
+  background: color-mix(in srgb, var(--color-blue-500) 14%, transparent);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--color-blue-500) 70%, transparent);
+}
+
+.dark .monaco-editor .orca-java-debug-current-line {
+  background: color-mix(in srgb, var(--color-blue-400) 20%, transparent);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--color-blue-400) 75%, transparent);
+}
+
+.monaco-editor .orca-java-debug-inline-values {
+  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+  font-size: 0.92em;
+  letter-spacing: 0.01em;
+}
+
+/* IDEA 12×12 breakpoint assets at their native size. */
 .editor-breakpoint-glyph {
   display: block;
-  width: 10px;
-  height: 10px;
-  margin: 3px auto;
-  border-radius: 9999px;
-  background-color: var(--destructive);
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: url('./idea-icons/db_set_breakpoint.svg') center / 12px 12px no-repeat;
+}
+
+.dark .editor-breakpoint-glyph {
+  background-image: url('./idea-icons/db_set_breakpoint_dark.svg');
 }
 
 .editor-breakpoint-glyph--disabled {
-  opacity: 0.4;
+  background-image: url('./idea-icons/db_disabled_breakpoint.svg');
+}
+
+.dark .editor-breakpoint-glyph--disabled {
+  background-image: url('./idea-icons/db_disabled_breakpoint_dark.svg');
+}
+
+.editor-breakpoint-glyph--muted {
+  background-image: url('./idea-icons/db_muted_breakpoint.svg');
+}
+
+.dark .editor-breakpoint-glyph--muted {
+  background-image: url('./idea-icons/db_muted_breakpoint_dark.svg');
+}
+
+.editor-breakpoint-glyph--method {
+  background-image: url('./idea-icons/db_method_breakpoint.svg');
+}
+
+.dark .editor-breakpoint-glyph--method {
+  background-image: url('./idea-icons/db_method_breakpoint_dark.svg');
+}
+
+.editor-breakpoint-glyph--method.editor-breakpoint-glyph--disabled,
+.editor-breakpoint-glyph--method.editor-breakpoint-glyph--muted {
+  opacity: 0.45;
 }
 
 .editor-header-path {

@@ -2,7 +2,10 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { MavenProjectModel } from '../../../shared/java-tooling/maven/maven-project-model'
-import type { JavaRunConfiguration } from '../../../shared/java-tooling/run/java-run-configuration'
+import type {
+  JavaRunConfiguration,
+  JavaSpringBootConfiguration
+} from '../../../shared/java-tooling/run/java-run-configuration'
 
 type StoredConfigs = Record<string, JavaRunConfiguration>
 
@@ -20,6 +23,14 @@ function normalizeContextPath(value: string): string {
 
 function settlePort(value: number, fallback: number): number {
   return Number.isInteger(value) && value > 0 && value < 65536 ? value : fallback
+}
+
+function normalizeEnv(value: Record<string, string> | undefined): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(value ?? {}).filter(
+      ([key, entry]) => key.trim().length > 0 && typeof entry === 'string'
+    )
+  )
 }
 
 function modulePom(model: MavenProjectModel | null, rootPath: string): string {
@@ -41,13 +52,46 @@ function defaultConfig(
     path.basename(rootPath)
   return {
     worktreeId,
+    activeTarget: 'tomcat',
     name: artifactId,
     modulePomPath: pomPath,
     tomcatHome: process.env.CATALINA_HOME ?? '',
+    jdkHome: process.env.JAVA_HOME ?? '',
     contextPath: `/${artifactId}`,
     httpPort: 8080,
     debugPort: 5005,
-    vmOptions: ''
+    vmOptions: '',
+    environmentVariables: {},
+    springBoot: {
+      name: 'DemoApplication',
+      modulePomPath: pomPath,
+      mainClass: '',
+      jdkHome: process.env.JAVA_HOME ?? '',
+      httpPort: 8080,
+      debugPort: 5005,
+      vmOptions: '-Xmx512m',
+      programArguments: '',
+      activeProfiles: '',
+      environmentVariables: {}
+    }
+  }
+}
+
+function normalizeSpringBoot(
+  input: JavaSpringBootConfiguration | undefined,
+  fallback: JavaSpringBootConfiguration
+): JavaSpringBootConfiguration {
+  return {
+    name: input?.name?.trim() || fallback.name,
+    modulePomPath: input?.modulePomPath || fallback.modulePomPath,
+    mainClass: input?.mainClass?.trim() ?? fallback.mainClass,
+    jdkHome: input?.jdkHome?.trim() ?? fallback.jdkHome,
+    httpPort: settlePort(input?.httpPort ?? fallback.httpPort, fallback.httpPort),
+    debugPort: settlePort(input?.debugPort ?? fallback.debugPort, fallback.debugPort),
+    vmOptions: input?.vmOptions ?? fallback.vmOptions,
+    programArguments: input?.programArguments ?? fallback.programArguments,
+    activeProfiles: input?.activeProfiles ?? fallback.activeProfiles,
+    environmentVariables: normalizeEnv(input?.environmentVariables)
   }
 }
 
@@ -60,13 +104,17 @@ function normalizeConfig(
   const fallback = defaultConfig(worktreeId, rootPath, model)
   return {
     worktreeId,
+    activeTarget: input.activeTarget === 'spring-boot' ? 'spring-boot' : 'tomcat',
     name: input.name.trim() || fallback.name,
     modulePomPath: input.modulePomPath || fallback.modulePomPath,
     tomcatHome: input.tomcatHome.trim() || fallback.tomcatHome,
+    jdkHome: input.jdkHome?.trim() ?? fallback.jdkHome,
     contextPath: normalizeContextPath(input.contextPath),
     httpPort: settlePort(input.httpPort, fallback.httpPort),
     debugPort: settlePort(input.debugPort, fallback.debugPort),
-    vmOptions: input.vmOptions
+    vmOptions: input.vmOptions,
+    environmentVariables: normalizeEnv(input.environmentVariables),
+    springBoot: normalizeSpringBoot(input.springBoot, fallback.springBoot!)
   }
 }
 

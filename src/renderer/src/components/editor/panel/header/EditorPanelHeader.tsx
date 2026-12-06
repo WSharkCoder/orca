@@ -29,8 +29,10 @@ import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishBut
 import { editorArtifactSourceKey } from '../editor-artifact-upload'
 import { useEditorHeaderReloadControls } from '../../external-changes/reload-from-disk/EditorHeaderReloadControls'
 import type { EditorReloadUi } from '../../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
+import { JavaEditorRunControls } from './JavaEditorRunControls'
 
 const NO_CUSTOM_EDITOR_TITLES: Readonly<Record<CustomEditorToggleValue, string>> = {}
+const JAVA_LANGUAGES = new Set(['java', 'kotlin', 'groovy'])
 
 type EditorPanelHeaderProps = {
   activeFile: OpenFile
@@ -348,6 +350,7 @@ export function EditorPanelHeader({
           </Tooltip>
         </TooltipProvider>
       )}
+      {!isDiffSurface && JAVA_LANGUAGES.has(activeFile.language) ? <JavaEditorRunControls /> : null}
       {!isDiffSurface && createArtifactRequest ? (
         <ArtifactPublishButton
           sourceKey={editorArtifactSourceKey(activeFile)}

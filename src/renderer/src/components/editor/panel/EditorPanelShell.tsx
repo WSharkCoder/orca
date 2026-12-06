@@ -14,6 +14,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { ArtifactWriteRequest } from '../../../../../shared/artifacts/artifacts'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { EditorReloadUi } from '../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
+import { JavaDebugDock } from './JavaDebugDock'
+
+const JAVA_LANGUAGES = new Set(['java', 'kotlin', 'groovy'])
 
 type EditorPanelRenderModel = ReturnType<typeof getEditorPanelRenderModel>
 
@@ -172,6 +175,7 @@ export function EditorPanelShell({
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         />
       </Suspense>
+      {!model.isDiffSurface && JAVA_LANGUAGES.has(activeFile.language) ? <JavaDebugDock /> : null}
       <UntitledFileRenameDialog
         open={renameDialogFile !== null}
         currentName={renameDialogFile?.relativePath ?? ''}

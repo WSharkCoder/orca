@@ -1,5 +1,6 @@
 import { BrowserWindow } from 'electron'
 import type { MavenProjectModel } from '../../../shared/java-tooling/maven/maven-project-model'
+import type { JavaMavenSettings } from '../../../shared/java-tooling/maven/maven-settings'
 import type {
   JavaBreakpoint,
   JavaDebugCommand
@@ -21,6 +22,10 @@ import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 const JAVA_TOOLING_CHANNELS = [
   'javaTooling:resolveMaven',
   'javaTooling:mavenModel',
+  'javaTooling:getMavenSettings',
+  'javaTooling:saveMavenSettings',
+  'javaTooling:runMavenGoal',
+  'javaTooling:getEnvironment',
   'javaTooling:getRunConfiguration',
   'javaTooling:saveRunConfiguration',
   'javaTooling:startRun',
@@ -114,6 +119,44 @@ export function registerJavaToolingHandlers(store: Store): void {
       assertString(args?.rootPath, 'rootPath')
       return getService().mavenModel(args.worktreeId)
     })
+    ipc.handle('javaTooling:getMavenSettings', async (_event, args: JavaToolingWorkspace) => {
+      authorizedRoot(store, args)
+      return getService().getMavenSettings(args.worktreeId)
+    })
+    ipc.handle(
+      'javaTooling:saveMavenSettings',
+      async (
+        _event,
+        args: JavaToolingWorkspace & { settings: JavaMavenSettings }
+      ): Promise<JavaMavenSettings> => {
+        authorizedRoot(store, args)
+        if (!args?.settings || typeof args.settings !== 'object') {
+          throw new Error('Invalid Maven settings')
+        }
+        return getService().saveMavenSettings(args.worktreeId, {
+          ...args.settings,
+          worktreeId: args.worktreeId
+        })
+      }
+    )
+    ipc.handle(
+      'javaTooling:getEnvironment',
+      async (_event, args: JavaToolingWorkspace): Promise<Record<string, string>> => {
+        const rootPath = authorizedRoot(store, args)
+        return getService().getEnvironment(args.worktreeId, rootPath)
+      }
+    )
+    ipc.handle(
+      'javaTooling:runMavenGoal',
+      async (_event, args: JavaToolingWorkspace & { goal: string }) => {
+        const rootPath = authorizedRoot(store, args)
+        const goal = assertString(args?.goal, 'goal')
+        if (!/^[a-zA-Z0-9_.:-]+$/.test(goal)) {
+          throw new Error('Invalid Maven goal')
+        }
+        return getService().runMavenGoal(args.worktreeId, rootPath, goal)
+      }
+    )
     ipc.handle(
       'javaTooling:getRunConfiguration',
       async (_event, args: JavaToolingWorkspace): Promise<JavaRunConfiguration> => {

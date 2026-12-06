@@ -3,7 +3,7 @@ import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { unzipSync } from 'fflate'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { runMaven } from './maven-process'
+import { runMaven, type MavenCommandSettings } from './maven-process'
 
 export function getDependencySourceRoot(): string {
   return path.join(getProfileUserDataPath(), 'java-tooling', 'dependency-sources')
@@ -68,12 +68,19 @@ async function extractSources(jarPath: string, sourceJar: string): Promise<strin
   return files
 }
 
+export type DependencySourceIndex = {
+  files: string[]
+  byJar: Record<string, string[]>
+  sourceJarByJar: Record<string, string>
+}
+
 /** Extract source jars into a profile cache; F12 can then open real dependency source files. */
 export async function ensureDependencySources(
   program: string,
   rootPomPath: string,
-  classpath: readonly string[]
-): Promise<string[]> {
+  classpath: readonly string[],
+  settings?: MavenCommandSettings
+): Promise<DependencySourceIndex> {
   const jars = classpath.filter((entry) => entry.endsWith('.jar'))
   const sourceJars = jars.map(sourceJarFor)
   let missingSources = false
@@ -84,22 +91,28 @@ export async function ensureDependencySources(
     }
   }
   if (missingSources) {
-    await runMaven(program, path.dirname(rootPomPath), [
-      '-q',
-      'dependency:sources',
-      '-DincludeScope=runtime'
-    ]).catch(() => undefined)
+    await runMaven(
+      program,
+      path.dirname(rootPomPath),
+      ['-q', 'dependency:sources', '-DincludeScope=runtime'],
+      settings
+    ).catch(() => undefined)
   }
   const files: string[] = []
+  const byJar: Record<string, string[]> = {}
+  const sourceJarByJar: Record<string, string> = {}
   for (let index = 0; index < jars.length; index += 1) {
     const sourceJar = sourceJars[index]
     if (await exists(sourceJar)) {
       try {
-        files.push(...(await extractSources(jars[index], sourceJar)))
+        const extracted = await extractSources(jars[index], sourceJar)
+        files.push(...extracted)
+        byJar[jars[index]] = extracted
+        sourceJarByJar[jars[index]] = sourceJar
       } catch {
         // A malformed or missing source jar must not fail Maven project import.
       }
     }
   }
-  return files
+  return { files, byJar, sourceJarByJar }
 }

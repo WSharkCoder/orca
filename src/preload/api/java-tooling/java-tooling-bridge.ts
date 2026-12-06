@@ -9,6 +9,10 @@ import type { JavaToolingApi } from '../../../shared/java-tooling/protocol/java-
 export const javaToolingApi: JavaToolingApi = {
   resolveMaven: (args) => ipcRenderer.invoke('javaTooling:resolveMaven', args),
   mavenModel: (args) => ipcRenderer.invoke('javaTooling:mavenModel', args),
+  getMavenSettings: (args) => ipcRenderer.invoke('javaTooling:getMavenSettings', args),
+  saveMavenSettings: (args) => ipcRenderer.invoke('javaTooling:saveMavenSettings', args),
+  runMavenGoal: (args) => ipcRenderer.invoke('javaTooling:runMavenGoal', args),
+  getEnvironment: (args) => ipcRenderer.invoke('javaTooling:getEnvironment', args),
   getRunConfiguration: (args) => ipcRenderer.invoke('javaTooling:getRunConfiguration', args),
   saveRunConfiguration: (args) => ipcRenderer.invoke('javaTooling:saveRunConfiguration', args),
   startRun: (args) => ipcRenderer.invoke('javaTooling:startRun', args),

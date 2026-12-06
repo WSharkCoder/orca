@@ -33,9 +33,12 @@ function beanItem(bean: SpringBean): CodeNavigationItem {
   }
 }
 
-async function queryContext(editor: MonacoEditor.IStandaloneCodeEditor) {
+async function queryContext(
+  editor: MonacoEditor.IStandaloneCodeEditor,
+  positionOverride?: { line: number; column: number }
+) {
   const model = editor.getModel()
-  const position = editor.getPosition()
+  const position = positionOverride ?? editor.getPosition()
   if (!model || !position) {
     return null
   }
@@ -46,16 +49,17 @@ async function queryContext(editor: MonacoEditor.IStandaloneCodeEditor) {
   return {
     context,
     model,
-    position: { line: position.lineNumber, column: position.column },
+    position:
+      'line' in position ? position : { line: position.lineNumber, column: position.column },
     content: isDirtyFile(context.filePath) ? model.getValue() : undefined
   }
 }
 
 export async function navigateToDefinition(
   editor: MonacoEditor.IStandaloneCodeEditor,
-  options: { silentNoResult?: boolean } = {}
+  options: { silentNoResult?: boolean; position?: { line: number; column: number } } = {}
 ): Promise<void> {
-  const query = await queryContext(editor)
+  const query = await queryContext(editor, options.position)
   if (!query) {
     return
   }

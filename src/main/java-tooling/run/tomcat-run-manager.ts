@@ -1,5 +1,6 @@
 import path from 'node:path'
 import type { ChildProcess } from 'node:child_process'
+import { mkdir, rm } from 'node:fs/promises'
 import { spawnProcess } from '@orca/process-host'
 import {
   signalProcessTree,
@@ -9,11 +10,17 @@ import type { MavenProjectModel } from '../../../shared/java-tooling/maven/maven
 import type {
   JavaRunConfiguration,
   JavaRunLogEvent,
+  JavaRunLogSource,
   JavaRunMode,
   JavaRunStatus
 } from '../../../shared/java-tooling/run/java-run-configuration'
-import { packageMavenArtifacts, resolveMavenProgram } from '../maven/maven-process'
+import {
+  packageMavenArtifacts,
+  resolveMavenProgram,
+  type MavenCommandSettings
+} from '../maven/maven-process'
 import { prepareTomcatBase } from './tomcat-base'
+import { createTomcatLogTail, type TomcatLogTail } from './tomcat-log-tail'
 
 type RunCallbacks = {
   onLog: (event: JavaRunLogEvent) => void
@@ -26,6 +33,8 @@ type Session = {
   status: JavaRunStatus
   stopping: boolean
   startupTimer: ReturnType<typeof setTimeout> | null
+  environment: Record<string, string>
+  logTail: TomcatLogTail
 }
 
 const IDLE_STATUS: JavaRunStatus = { state: 'idle', mode: null }
@@ -67,13 +76,18 @@ export class TomcatRunManager {
     return this.sessions.get(worktreeId)?.status ?? IDLE_STATUS
   }
 
+  environment(worktreeId: string): Record<string, string> | null {
+    return this.sessions.get(worktreeId)?.environment ?? null
+  }
+
   async start(
     worktreeId: string,
     rootPath: string,
     config: JavaRunConfiguration,
     model: MavenProjectModel,
     mode: JavaRunMode,
-    callbacks: RunCallbacks
+    callbacks: RunCallbacks,
+    mavenSettings?: MavenCommandSettings
   ): Promise<JavaRunStatus> {
     const existing = this.sessions.get(worktreeId)
     if (existing) {
@@ -94,13 +108,17 @@ export class TomcatRunManager {
       }
       callbacks.onStatus(status)
     }
-    const log = (stream: JavaRunLogEvent['stream'], text: string): void => {
-      callbacks.onLog({ worktreeId, stream, text })
+    const emitLog = (
+      stream: JavaRunLogEvent['stream'],
+      text: string,
+      source: JavaRunLogSource = 'server'
+    ): void => {
+      callbacks.onLog({ worktreeId, stream, source, text })
     }
 
     publish({ state: 'building', mode, message: 'Building WAR with Maven…' })
-    const program = await resolveMavenProgram(rootPath)
-    const build = await packageMavenArtifacts(program, model.pomPath)
+    const program = await resolveMavenProgram(rootPath, mavenSettings)
+    const build = await packageMavenArtifacts(program, model.pomPath, mavenSettings)
     if (build.code !== 0) {
       const failed: JavaRunStatus = {
         state: 'failed',
@@ -112,6 +130,8 @@ export class TomcatRunManager {
     }
 
     const prepared = await prepareTomcatBase(worktreeId, config, model)
+    await rm(path.join(prepared.base, 'logs'), { recursive: true, force: true })
+    await mkdir(path.join(prepared.base, 'logs'), { recursive: true })
     const javaOpts = [
       process.env.JAVA_OPTS ?? '',
       config.vmOptions,
@@ -119,34 +139,49 @@ export class TomcatRunManager {
     ]
       .filter((value) => value.trim().length > 0)
       .join(' ')
-    const programName = path.join(
+    const scriptPath = path.join(
       prepared.home,
       'bin',
       process.platform === 'win32' ? 'catalina.bat' : 'catalina.sh'
     )
+    const jdkHome = config.jdkHome?.trim()
+    const environment = {
+      ...process.env,
+      ...config.environmentVariables,
+      ...(jdkHome ? { JAVA_HOME: jdkHome, JRE_HOME: jdkHome } : {}),
+      CATALINA_HOME: prepared.home,
+      CATALINA_BASE: prepared.base,
+      CATALINA_TMPDIR: path.join(prepared.base, 'temp'),
+      JAVA_OPTS: javaOpts
+    }
     const child = spawnProcess({
-      program: programName,
-      args: ['run'],
+      // SDKMAN-style installs may drop the exec bit; /bin/sh reads the script regardless.
+      program: process.platform === 'win32' ? scriptPath : '/bin/sh',
+      args: process.platform === 'win32' ? ['run'] : [scriptPath, 'run'],
       cwd: prepared.home,
-      env: {
-        ...process.env,
-        CATALINA_HOME: prepared.home,
-        CATALINA_BASE: prepared.base,
-        CATALINA_TMPDIR: path.join(prepared.base, 'temp'),
-        JAVA_OPTS: javaOpts
-      },
+      env: environment,
       detached: process.platform !== 'win32'
     })
+    const environmentSnapshot = Object.fromEntries(
+      Object.entries(environment).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string'
+      )
+    )
     const session: Session = {
       child,
       mode,
       status: statusFor(config, mode),
       stopping: false,
-      startupTimer: null
+      startupTimer: null,
+      environment: environmentSnapshot,
+      logTail: createTomcatLogTail(path.join(prepared.base, 'logs'), (text, source) =>
+        emitLog('stdout', text, source)
+      )
     }
     this.sessions.set(worktreeId, session)
     publish(session.status)
-    log('status', `Deployed ${path.basename(prepared.warPath)} to ${session.status.url}`)
+    emitLog('status', `Deployed ${path.basename(prepared.warPath)} to ${session.status.url}`)
+    void session.logTail.read()
 
     const markRunning = (): void => {
       if (session.status.state !== 'starting') {
@@ -162,7 +197,8 @@ export class TomcatRunManager {
       (stream: 'stdout' | 'stderr') =>
       (chunk: Buffer | string): void => {
         const text = chunk.toString()
-        log(stream, text)
+        emitLog(stream, text)
+        void session.logTail.read()
         if (
           /Server startup in|Tomcat started on port|org\.apache\.catalina\.startup\.Catalina\.start/.test(
             text
@@ -174,10 +210,19 @@ export class TomcatRunManager {
     child.stdout?.on('data', onOutput('stdout'))
     child.stderr?.on('data', onOutput('stderr'))
     child.on('error', (error) => {
+      if (session.startupTimer) {
+        clearTimeout(session.startupTimer)
+        session.startupTimer = null
+      }
+      if (this.sessions.get(worktreeId) === session) {
+        this.sessions.delete(worktreeId)
+      }
       publish({ ...session.status, state: 'failed', message: error.message })
     })
     child.on('exit', (code, signal) => {
-      this.sessions.delete(worktreeId)
+      if (this.sessions.get(worktreeId) === session) {
+        this.sessions.delete(worktreeId)
+      }
       if (session.startupTimer) {
         clearTimeout(session.startupTimer)
       }

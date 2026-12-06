@@ -3,32 +3,42 @@ import { toast } from 'sonner'
 import type { MavenProjectModel } from '../../../../../shared/java-tooling/maven/maven-project-model'
 import type {
   JavaRunConfiguration,
+  JavaRunLogSource,
   JavaRunMode,
   JavaRunStatus
 } from '../../../../../shared/java-tooling/run/java-run-configuration'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import type { JavaRunLogs } from '@/store/slices/java-tooling/java-tooling-state'
 import { useJavaDebugSession, type JavaDebugSessionState } from './use-java-debug-session'
 
 export type JavaToolingPanelState = {
+  worktreeId: string | null
+  rootPath: string
   model: MavenProjectModel | undefined
   config: JavaRunConfiguration | null
   status: JavaRunStatus
   log: string
+  logs: JavaRunLogs
+  environment: Record<string, string>
   busy: boolean
+  mavenGoal: string | null
   resolveMaven: () => Promise<void>
+  runMavenGoal: (goal: string) => Promise<void>
   saveConfig: (config: JavaRunConfiguration) => Promise<JavaRunConfiguration | null>
   start: (mode: JavaRunMode, config: JavaRunConfiguration) => Promise<void>
   stop: () => Promise<void>
-  clearLog: () => void
+  clearLog: (source?: JavaRunLogSource) => void
   debug: JavaDebugSessionState
 }
 
 const IDLE_STATUS: JavaRunStatus = { state: 'idle', mode: null }
+const EMPTY_LOGS: JavaRunLogs = { server: '', catalina: '', localhost: '' }
 
 export function useJavaToolingPanel(
   worktreeId: string | null,
-  rootPath: string
+  rootPath: string,
+  enabled = true
 ): JavaToolingPanelState {
   const model = useAppStore((state) =>
     worktreeId ? state.javaMavenModelByWorktree[worktreeId] : undefined
@@ -39,21 +49,25 @@ export function useJavaToolingPanel(
   const status = useAppStore((state) =>
     worktreeId ? (state.javaRunStatusByWorktree[worktreeId] ?? IDLE_STATUS) : IDLE_STATUS
   )
-  const log = useAppStore(
-    (state) => (worktreeId ? state.javaRunLogByWorktree[worktreeId] : '') ?? ''
+  const logs = useAppStore(
+    (state) => (worktreeId ? state.javaRunLogByWorktree[worktreeId] : EMPTY_LOGS) ?? EMPTY_LOGS
   )
+  const log = logs.server
   const setModel = useAppStore((state) => state.setJavaMavenModel)
   const setConfig = useAppStore((state) => state.setJavaRunConfig)
   const setStatus = useAppStore((state) => state.setJavaRunStatus)
   const appendLog = useAppStore((state) => state.appendJavaRunLog)
   const clearLogInStore = useAppStore((state) => state.clearJavaRunLog)
+  const clearLogSourceInStore = useAppStore((state) => state.clearJavaRunLogSource)
   const [busy, setBusy] = useState(false)
+  const [mavenGoal, setMavenGoal] = useState<string | null>(null)
+  const [environment, setEnvironment] = useState<Record<string, string>>({})
   const t = useTranslate()
   const indexedSources = useRef<string | null>(null)
-  const debug = useJavaDebugSession(worktreeId, rootPath)
+  const debug = useJavaDebugSession(worktreeId, rootPath, enabled)
 
   useEffect(() => {
-    if (!worktreeId || !rootPath) {
+    if (!enabled || !worktreeId || !rootPath) {
       return
     }
     let cancelled = false
@@ -68,15 +82,15 @@ export function useJavaToolingPanel(
     return () => {
       cancelled = true
     }
-  }, [worktreeId, rootPath, setConfig])
+  }, [enabled, worktreeId, rootPath, setConfig])
 
   useEffect(() => {
-    if (!worktreeId || !rootPath) {
+    if (!enabled || !worktreeId || !rootPath) {
       return
     }
     const offLog = window.api.javaTooling.onRunLog((event) => {
       if (event.worktreeId === worktreeId) {
-        appendLog(worktreeId, event.text)
+        appendLog(worktreeId, event.source ?? 'server', event.text)
       }
     })
     const offStatus = window.api.javaTooling.onRunStatus((event) => {
@@ -88,10 +102,28 @@ export function useJavaToolingPanel(
       offLog()
       offStatus()
     }
-  }, [worktreeId, appendLog, rootPath, setStatus])
+  }, [enabled, worktreeId, appendLog, rootPath, setStatus])
+
+  useEffect(() => {
+    if (!enabled || !worktreeId || !rootPath) {
+      return
+    }
+    let cancelled = false
+    void window.api.javaTooling
+      .getEnvironment({ worktreeId, rootPath })
+      .then((next) => {
+        if (!cancelled) {
+          setEnvironment(next)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [enabled, rootPath, status.state, worktreeId])
 
   const resolveMaven = (): Promise<void> => {
-    if (!worktreeId || !rootPath) {
+    if (!enabled || !worktreeId || !rootPath) {
       return Promise.resolve()
     }
     setBusy(true)
@@ -115,7 +147,7 @@ export function useJavaToolingPanel(
 
   useEffect(() => {
     const files = model?.dependencySourceFiles
-    if (!worktreeId || !rootPath || !files || files.length === 0) {
+    if (!enabled || !worktreeId || !rootPath || !files || files.length === 0) {
       return
     }
     const signature = `${model.resolvedAt ?? 0}:${files.length}`
@@ -126,10 +158,10 @@ export function useJavaToolingPanel(
     void window.api.codeIntelligence.indexExternal({ worktreeId, rootPath, files }).catch(() => {
       indexedSources.current = null
     })
-  }, [model?.dependencySourceFiles, model?.resolvedAt, rootPath, worktreeId])
+  }, [enabled, model?.dependencySourceFiles, model?.resolvedAt, rootPath, worktreeId])
 
   useEffect(() => {
-    if (!worktreeId || !rootPath || model) {
+    if (!enabled || !worktreeId || !rootPath || model) {
       return
     }
     setBusy(true)
@@ -146,10 +178,33 @@ export function useJavaToolingPanel(
       })
       .catch(() => {})
       .finally(() => setBusy(false))
-  }, [worktreeId, rootPath, model, setModel])
+  }, [enabled, worktreeId, rootPath, model, setModel])
+
+  const runMavenGoal = async (goal: string): Promise<void> => {
+    if (!enabled || !worktreeId || !rootPath || mavenGoal) {
+      return
+    }
+    setMavenGoal(goal)
+    appendLog(worktreeId, 'server', `\n$ mvn ${goal}\n`)
+    try {
+      const result = await window.api.javaTooling.runMavenGoal({ worktreeId, rootPath, goal })
+      const output = `${result.stdout}${result.stderr}`.trim()
+      if (output) {
+        appendLog(worktreeId, 'server', `${output}\n`)
+      }
+      if (result.code === 0) {
+        toast.success(t('javaTooling.maven.goalFinished', 'Maven {{goal}} finished', { goal }))
+      } else {
+        toast.error(t('javaTooling.maven.goalFailed', 'Maven {{goal}} failed', { goal }))
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    }
+    setMavenGoal(null)
+  }
 
   const saveConfig = async (next: JavaRunConfiguration): Promise<JavaRunConfiguration | null> => {
-    if (!worktreeId || !rootPath) {
+    if (!enabled || !worktreeId || !rootPath) {
       return null
     }
     try {
@@ -167,7 +222,7 @@ export function useJavaToolingPanel(
   }
 
   const start = async (mode: JavaRunMode, next: JavaRunConfiguration): Promise<void> => {
-    if (!worktreeId || !rootPath) {
+    if (!enabled || !worktreeId || !rootPath) {
       return
     }
     const saved = await saveConfig(next)
@@ -196,7 +251,7 @@ export function useJavaToolingPanel(
   }
 
   const stop = async (): Promise<void> => {
-    if (!worktreeId || !rootPath) {
+    if (!enabled || !worktreeId || !rootPath) {
       return
     }
     try {
@@ -207,19 +262,30 @@ export function useJavaToolingPanel(
     }
   }
 
-  const clearLog = (): void => {
-    if (worktreeId) {
+  const clearLog = (source?: JavaRunLogSource): void => {
+    if (!worktreeId) {
+      return
+    }
+    if (source) {
+      clearLogSourceInStore(worktreeId, source)
+    } else {
       clearLogInStore(worktreeId)
     }
   }
 
   return {
+    worktreeId,
+    rootPath,
     model,
     config,
     status,
     log,
+    logs,
+    environment,
     busy,
+    mavenGoal,
     resolveMaven,
+    runMavenGoal,
     saveConfig,
     start,
     stop,
