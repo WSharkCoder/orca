@@ -48,6 +48,8 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   'smol-toml',
   'ssh2',
   'tweetnacl',
+  'web-tree-sitter',
+  '@xmldom/xmldom',
   'ws',
   'yaml',
   'zod'

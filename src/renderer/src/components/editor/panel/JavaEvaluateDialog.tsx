@@ -6,6 +6,19 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 
+type EvaluateOutcome = { result: { value: string; typeName: string } } | { error: string }
+
+async function runEvaluate(
+  onEvaluate: (expression: string) => Promise<{ value: string; typeName: string }>,
+  expression: string
+): Promise<EvaluateOutcome> {
+  try {
+    return { result: await onEvaluate(expression) }
+  } catch (failure) {
+    return { error: failure instanceof Error ? failure.message : String(failure) }
+  }
+}
+
 function EvaluateDialogBody({
   frameLabel,
   onEvaluate,
@@ -34,17 +47,17 @@ function EvaluateDialogBody({
     }
     setBusy(true)
     setError(null)
-    try {
-      setResult(await onEvaluate(trimmed))
+    const outcome = await runEvaluate(onEvaluate, trimmed)
+    if ('error' in outcome) {
+      setResult(null)
+      setError(outcome.error)
+    } else {
+      setResult(outcome.result)
       setHistory((current) =>
         [trimmed, ...current.filter((entry) => entry !== trimmed)].slice(0, 5)
       )
-    } catch (failure) {
-      setResult(null)
-      setError(failure instanceof Error ? failure.message : String(failure))
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
 
   return (
