@@ -233,4 +233,17 @@ export class SpringBootRunManager {
     this.sessions.delete(worktreeId)
     return session.status
   }
+
+  /** Quit path: signal every detached process group before the app exits, without waiting. */
+  terminateAllNow(): void {
+    for (const session of this.sessions.values()) {
+      session.stopping = true
+      if (session.startupTimer) {
+        clearTimeout(session.startupTimer)
+        session.startupTimer = null
+      }
+      void signalProcessTree(session.child, 'SIGTERM')
+    }
+    this.sessions.clear()
+  }
 }

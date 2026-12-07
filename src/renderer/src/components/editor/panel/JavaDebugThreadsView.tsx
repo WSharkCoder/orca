@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Copy, Filter, Pause, Play } from 'lucide-react'
 import type {
   JavaDebugFrame,
@@ -127,6 +127,9 @@ export function JavaDebugThreadsView({
 }): React.JSX.Element {
   const t = useTranslate()
   const [hideLibraries, setHideLibraries] = useState(true)
+  const [framesWidth, setFramesWidth] = useState(360)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const splitState = useRef<{ startX: number; startWidth: number } | null>(null)
   const selectedThread = threads.find((thread) => thread.id === selectedThreadId) ?? threads[0]
   type FrameListRow =
     | { kind: 'frame'; frame: JavaDebugFrame }
@@ -159,10 +162,33 @@ export function JavaDebugThreadsView({
       t('javaTooling.debug.variablesLower', 'variables')
     )
   }
+  const beginSplit = (event: React.PointerEvent<HTMLDivElement>): void => {
+    event.preventDefault()
+    splitState.current = { startX: event.clientX, startWidth: framesWidth }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  const moveSplit = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const start = splitState.current
+    if (!start) {
+      return
+    }
+    const total = containerRef.current?.getBoundingClientRect().width ?? 0
+    const max = Math.max(220, total - 220)
+    setFramesWidth(Math.min(Math.max(220, start.startWidth + event.clientX - start.startX), max))
+  }
+  const endSplit = (event: React.PointerEvent<HTMLDivElement>): void => {
+    splitState.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
 
   return (
-    <div className="flex h-full min-h-0">
-      <div className="flex w-[39%] min-w-[240px] max-w-[420px] shrink-0 flex-col border-r border-border/60 bg-background/40">
+    <div ref={containerRef} className="flex h-full min-h-0">
+      <div
+        className="flex min-w-[200px] max-w-[70%] shrink-0 flex-col border-r border-border/60 bg-background/40"
+        style={{ width: framesWidth }}
+      >
         <div className="flex h-7 shrink-0 items-center gap-0.5 border-b border-border/60 px-1">
           {selectedThread ? (
             <DropdownMenu>
@@ -257,6 +283,19 @@ export function JavaDebugThreadsView({
           {t('javaTooling.debug.selectFrameHint', 'Select a frame to inspect its variables')}
         </div>
       </div>
+
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('javaTooling.debug.resizePanes', 'Resize frames pane')}
+        title={t('javaTooling.debug.resizePanes', 'Resize frames pane')}
+        className="relative z-10 -mx-0.5 w-1 shrink-0 cursor-col-resize touch-none transition-colors hover:bg-ring/20 active:bg-ring/30"
+        onPointerDown={beginSplit}
+        onPointerMove={moveSplit}
+        onPointerUp={endSplit}
+        onPointerCancel={endSplit}
+        onDoubleClick={() => setFramesWidth(360)}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col bg-background/30">
         <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/60 px-2 text-[9px] text-muted-foreground">

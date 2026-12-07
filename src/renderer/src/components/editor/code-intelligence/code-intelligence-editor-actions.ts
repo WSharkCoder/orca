@@ -55,13 +55,13 @@ async function queryContext(
   }
 }
 
-export async function navigateToDefinition(
+async function queryDefinition(
   editor: MonacoEditor.IStandaloneCodeEditor,
-  options: { silentNoResult?: boolean; position?: { line: number; column: number } } = {}
-): Promise<void> {
-  const query = await queryContext(editor, options.position)
+  position?: { line: number; column: number }
+) {
+  const query = await queryContext(editor, position)
   if (!query) {
-    return
+    return null
   }
   const result = await window.api.codeIntelligence.definition({
     worktreeId: query.context.worktreeId,
@@ -70,7 +70,29 @@ export async function navigateToDefinition(
     position: query.position,
     content: query.content
   })
-  if (result.type !== 'definition' || result.result.targets.length === 0) {
+  return {
+    query,
+    targets: result.type === 'definition' ? result.result.targets : []
+  }
+}
+
+export async function definitionExistsAt(
+  editor: MonacoEditor.IStandaloneCodeEditor,
+  position: { line: number; column: number }
+): Promise<boolean> {
+  const result = await queryDefinition(editor, position)
+  return Boolean(result && result.targets.length > 0)
+}
+
+export async function navigateToDefinition(
+  editor: MonacoEditor.IStandaloneCodeEditor,
+  options: { silentNoResult?: boolean; position?: { line: number; column: number } } = {}
+): Promise<void> {
+  const result = await queryDefinition(editor, options.position)
+  if (!result) {
+    return
+  }
+  if (result.targets.length === 0) {
     if (!options.silentNoResult) {
       toast.message(
         translate('codeIntelligence.noDefinition', 'No definition found in this workspace.')
@@ -78,9 +100,10 @@ export async function navigateToDefinition(
     }
     return
   }
+  const query = result.query
   showCodeNavigation(
     translate('codeIntelligence.definition.title', 'Go to Definition'),
-    result.result.targets.map((target, index) =>
+    result.targets.map((target, index) =>
       locationItem(
         `${target.filePath}:${target.range.startLine}:${target.range.startColumn}:${index}`,
         target,

@@ -21,6 +21,7 @@ import {
 } from '../markdown-source-tools/monaco/monaco-markdown-selection-annotation'
 import { handleMonacoLargeTextPaste, MONACO_PASTE_MAX_BYTES } from './monaco-large-text-paste'
 import { installMonacoBreakpointGlyphs } from './monaco-breakpoint-glyphs'
+import { installMonacoCmdClickLinkHover } from './monaco-cmd-click-link-hover'
 import type { MarkdownCommentPopoverState } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import type { MonacoEditorPropsRef } from './monaco-editor-mount-params'
 import {
@@ -63,6 +64,9 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   } = params
 
   const editorDomNode = editorInstance.getContainerDomNode()
+  const codeLanguage = (): boolean =>
+    ['java', 'kotlin', 'groovy'].includes(propsRef.current.language)
+  const disposeCmdClickHover = installMonacoCmdClickLinkHover(editorInstance, codeLanguage)
   const disposeBreakpointGlyphs = installMonacoBreakpointGlyphs(
     editorInstance,
     worktreeId,
@@ -155,8 +159,6 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       })
     }
   })
-  const codeLanguage = (): boolean =>
-    ['java', 'kotlin', 'groovy'].includes(propsRef.current.language)
   const goToDefinitionAction = editorInstance.addAction({
     id: 'orca.goToDefinition',
     label: translate('codeIntelligence.action.goToDefinition', 'Go to Definition'),
@@ -283,6 +285,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       findUsagesAction.dispose()
       goToSpringBeanAction.dispose()
       fileSymbolsAction.dispose()
+      disposeCmdClickHover()
       disposeBreakpointGlyphs()
     }
   }

@@ -35,6 +35,11 @@ export type JavaToolingPanelState = {
 const IDLE_STATUS: JavaRunStatus = { state: 'idle', mode: null }
 const EMPTY_LOGS: JavaRunLogs = { server: '', catalina: '', localhost: '', maven: '' }
 
+function errorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+}
+
 export function useJavaToolingPanel(
   worktreeId: string | null,
   rootPath: string,
@@ -245,7 +250,7 @@ export function useJavaToolingPanel(
       .then((started) => setStatus(worktreeId, started))
       .catch((error: unknown) => {
         debug.reset()
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(errorMessage(error))
       })
       .finally(() => setBusy(false))
   }

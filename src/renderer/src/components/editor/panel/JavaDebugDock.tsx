@@ -141,7 +141,7 @@ export function JavaDebugDock(): React.JSX.Element | null {
         aria-orientation="horizontal"
         aria-label={t('javaTooling.debug.resizeDock', 'Resize debugger height')}
         title={t('javaTooling.debug.resizeDock', 'Resize debugger height')}
-        className="absolute inset-x-0 -top-1 z-20 h-2 cursor-row-resize touch-none hover:bg-theme-accent/40"
+        className="absolute inset-x-0 -top-1 z-20 h-2 cursor-row-resize touch-none transition-colors hover:bg-ring/20 active:bg-ring/30"
         onPointerDown={beginResize}
         onPointerMove={updateResize}
         onPointerUp={endResize}

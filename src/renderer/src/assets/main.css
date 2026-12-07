@@ -2048,6 +2048,15 @@ html.native-shell .app-layout {
   letter-spacing: 0.01em;
 }
 
+/* IDEA underlines navigable symbols while Cmd/Ctrl is held. */
+.monaco-editor .orca-cmd-click-link {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--theme-accent) 80%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 /* IDEA 12×12 breakpoint assets at their native size. */
 .editor-breakpoint-glyph {
   display: block;

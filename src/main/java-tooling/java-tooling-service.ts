@@ -23,6 +23,7 @@ import { MavenProjectResolver } from './maven/maven-project-resolver'
 import { resolveMavenProgram, runMaven } from './maven/maven-process'
 import { JavaRunConfigStore } from './run/java-run-config-store'
 import { discoverJavaRuntimes } from './run/java-runtime-discovery'
+import { findJavaPortConflict } from './run/java-port-conflict'
 import { JavaMavenSettingsStore } from './maven/maven-settings-store'
 import { TomcatRunManager } from './run/tomcat-run-manager'
 import { SpringBootRunManager } from './run/spring-boot-run-manager'
@@ -126,6 +127,19 @@ export class JavaToolingService {
     config: JavaRunConfiguration,
     breakpoints: readonly JavaBreakpoint[]
   ): Promise<JavaRunStatus> {
+    if (this.runTargets.has(worktreeId)) {
+      throw new Error('A Java run is already active for this workspace. Stop it first.')
+    }
+    const requested =
+      config.activeTarget === 'spring-boot' && config.springBoot ? config.springBoot : config
+    const conflict = await findJavaPortConflict({
+      httpPort: requested.httpPort,
+      debugPort: requested.debugPort,
+      mode
+    })
+    if (conflict) {
+      throw new Error(conflict)
+    }
     const mavenSettings = await this.mavenSettings.get(worktreeId)
     let model = this.maven.get(worktreeId)
     if (!model || model.status !== 'ready') {
@@ -261,6 +275,16 @@ export class JavaToolingService {
     return target === 'spring-boot'
       ? this.springBoot.stop(worktreeId)
       : this.tomcat.stop(worktreeId)
+  }
+
+  /** App quit: stop every run and debug child process group without waiting for IPC teardown. */
+  terminateAllNow(): void {
+    const debug = this.debug
+    this.debug = null
+    debug?.session.terminateNow()
+    this.tomcat.terminateAllNow()
+    this.springBoot.terminateAllNow()
+    this.runTargets.clear()
   }
 
   private async disconnectDebug(): Promise<void> {

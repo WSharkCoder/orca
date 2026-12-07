@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import type { MavenProjectModel } from '../../../shared/java-tooling/maven/maven-project-model'
 import type { JavaMavenSettings } from '../../../shared/java-tooling/maven/maven-settings'
 import type {
@@ -107,6 +107,7 @@ function assertConfig(value: unknown): JavaRunConfiguration {
 }
 
 export function registerJavaToolingHandlers(store: Store): void {
+  app.once('will-quit', () => service?.terminateAllNow())
   registerLazyIpcHandleGroup(JAVA_TOOLING_CHANNELS, async (ipc) => {
     ipc.handle(
       'javaTooling:resolveMaven',

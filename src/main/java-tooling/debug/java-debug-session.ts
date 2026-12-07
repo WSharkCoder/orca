@@ -156,6 +156,15 @@ export class JavaDebugSession {
     await signalProcessTree(this.child, 'SIGTERM')
   }
 
+  /** Quit path: signal the bridge's process group synchronously before the app exits. */
+  terminateNow(): void {
+    if (this.disposed) {
+      return
+    }
+    this.disposed = true
+    void signalProcessTree(this.child, 'SIGTERM')
+  }
+
   private send(
     command: string,
     args: readonly string[] = [],

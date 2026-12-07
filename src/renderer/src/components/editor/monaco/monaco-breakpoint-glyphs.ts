@@ -2,6 +2,7 @@ import * as monaco from 'monaco-editor'
 import type { JavaDebugVariable } from '../../../../../shared/java-tooling/debug/java-debug-protocol'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { methodBreakpointAtCursor } from '../panel/java-breakpoint-target'
 
 const DEBUGGABLE_EXTENSIONS = new Set(['java', 'kt', 'groovy', 'gy', 'gvy'])
 
@@ -109,7 +110,7 @@ export function installMonacoBreakpointGlyphs(
                 ? `Method breakpoint ${breakpoint.className ?? ''}.${breakpoint.methodName ?? ''}`
                 : translate(
                     'javaTooling.debug.lineBreakpointHover',
-                    'Breakpoint at {{location}} · Right-click the line number to add a method breakpoint',
+                    'Line breakpoint at {{location}} · Right-click the line number for options',
                     { location: `${sourceName(filePath)}:${breakpoint.line}` }
                   )
           }
@@ -118,13 +119,52 @@ export function installMonacoBreakpointGlyphs(
     ])
   }
   render()
-  const toggleAtLine = (line: number): void => {
+  const pendingLines = new Set<number>()
+  const toggleAtLineAsync = async (line: number): Promise<void> => {
+    const state = useAppStore.getState()
+    const existingMethod = (state.javaBreakpointsByWorktree[worktreeId] ?? []).find(
+      (breakpoint) =>
+        breakpoint.kind === 'method' && breakpoint.filePath === filePath && breakpoint.line === line
+    )
+    if (existingMethod) {
+      state.toggleJavaBreakpoint(worktreeId, existingMethod)
+      return
+    }
+    const rootPath = state.getKnownWorktreeById(worktreeId)?.path ?? ''
+    if (rootPath) {
+      const target = await methodBreakpointAtCursor({
+        worktreeId,
+        rootPath,
+        filePath,
+        line
+      }).catch(() => null)
+      if (target && target.line === line) {
+        useAppStore.getState().toggleJavaBreakpoint(worktreeId, {
+          kind: 'method',
+          filePath,
+          line: target.line,
+          sourceName: sourceName(filePath),
+          className: target.className,
+          methodName: target.methodName,
+          enabled: true
+        })
+        return
+      }
+    }
     useAppStore.getState().toggleJavaBreakpoint(worktreeId, {
+      kind: 'line',
       filePath,
       line,
       sourceName: sourceName(filePath),
       enabled: true
     })
+  }
+  const toggleAtLine = (line: number): void => {
+    if (pendingLines.has(line)) {
+      return
+    }
+    pendingLines.add(line)
+    void toggleAtLineAsync(line).finally(() => pendingLines.delete(line))
   }
   const domNode = editor.getDomNode()
   domNode?.classList.add('editor-breakpoint-gutter')
