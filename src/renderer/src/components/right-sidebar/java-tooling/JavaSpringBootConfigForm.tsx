@@ -1,13 +1,13 @@
-import { FolderOpen, Loader2 } from 'lucide-react'
 import type { MavenProjectModel } from '../../../../../shared/java-tooling/maven/maven-project-model'
 import type { JavaSpringBootConfiguration } from '../../../../../shared/java-tooling/run/java-run-configuration'
-import { Button } from '@/components/ui/button'
+import type { JavaRuntimeCandidate } from '../../../../../shared/java-tooling/run/java-runtime-candidate'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   JavaConfigEnvironmentEditor,
   type JavaConfigEnvironmentRow
 } from './JavaConfigEnvironmentEditor'
 import { JavaConfigField, javaConfigInputClass } from './JavaConfigField'
+import { JavaRuntimePathField } from './JavaRuntimePathField'
 
 export function JavaSpringBootConfigForm({
   draft,
@@ -20,7 +20,8 @@ export function JavaSpringBootConfigForm({
   onDebugPortChange,
   pickingJdk,
   onBrowseJdk,
-  module
+  module,
+  jdkCandidates
 }: {
   draft: JavaSpringBootConfiguration
   update: <Key extends keyof JavaSpringBootConfiguration>(
@@ -36,6 +37,7 @@ export function JavaSpringBootConfigForm({
   pickingJdk: boolean
   onBrowseJdk: () => void
   module: MavenProjectModel['modules'][number] | undefined
+  jdkCandidates: JavaRuntimeCandidate[]
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -64,22 +66,14 @@ export function JavaSpringBootConfigForm({
         />
       </JavaConfigField>
       <JavaConfigField label={t('javaTooling.config.jre', 'JRE')}>
-        <div className="flex min-w-0 items-center gap-2">
-          <input
-            className={javaConfigInputClass}
-            value={draft.jdkHome}
-            placeholder={t('javaTooling.config.jdkDefault', 'Default (project JDK)')}
-            onChange={(event) => update('jdkHome', event.target.value)}
-          />
-          <Button size="toolbar" variant="outline" onClick={onBrowseJdk} disabled={pickingJdk}>
-            {pickingJdk ? (
-              <Loader2 className="animate-spin" />
-            ) : (
-              <FolderOpen className="size-3.5" />
-            )}
-            {t('javaTooling.config.browse', 'Browse')}
-          </Button>
-        </div>
+        <JavaRuntimePathField
+          value={draft.jdkHome}
+          placeholder={t('javaTooling.config.jdkDefault', 'Default (project JDK)')}
+          candidates={jdkCandidates}
+          picking={pickingJdk}
+          onBrowse={onBrowseJdk}
+          onChange={(value) => update('jdkHome', value)}
+        />
       </JavaConfigField>
       <div className="grid grid-cols-2 gap-3">
         <JavaConfigField label={t('javaTooling.springBoot.httpPort', 'Server port')}>

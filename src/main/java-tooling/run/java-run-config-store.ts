@@ -6,6 +6,7 @@ import type {
   JavaRunConfiguration,
   JavaSpringBootConfiguration
 } from '../../../shared/java-tooling/run/java-run-configuration'
+import { discoverJavaRuntimeDefaults } from './java-runtime-discovery'
 
 type StoredConfigs = Record<string, JavaRunConfiguration>
 
@@ -44,7 +45,8 @@ function modulePom(model: MavenProjectModel | null, rootPath: string): string {
 function defaultConfig(
   worktreeId: string,
   rootPath: string,
-  model: MavenProjectModel | null
+  model: MavenProjectModel | null,
+  runtimes: { jdkHome: string; tomcatHome: string }
 ): JavaRunConfiguration {
   const pomPath = modulePom(model, rootPath)
   const artifactId =
@@ -55,8 +57,8 @@ function defaultConfig(
     activeTarget: 'tomcat',
     name: artifactId,
     modulePomPath: pomPath,
-    tomcatHome: process.env.CATALINA_HOME ?? '',
-    jdkHome: process.env.JAVA_HOME ?? '',
+    tomcatHome: runtimes.tomcatHome,
+    jdkHome: runtimes.jdkHome,
     contextPath: `/${artifactId}`,
     httpPort: 8080,
     debugPort: 5005,
@@ -66,7 +68,7 @@ function defaultConfig(
       name: 'DemoApplication',
       modulePomPath: pomPath,
       mainClass: '',
-      jdkHome: process.env.JAVA_HOME ?? '',
+      jdkHome: runtimes.jdkHome,
       httpPort: 8080,
       debugPort: 5005,
       vmOptions: '-Xmx512m',
@@ -85,7 +87,7 @@ function normalizeSpringBoot(
     name: input?.name?.trim() || fallback.name,
     modulePomPath: input?.modulePomPath || fallback.modulePomPath,
     mainClass: input?.mainClass?.trim() ?? fallback.mainClass,
-    jdkHome: input?.jdkHome?.trim() ?? fallback.jdkHome,
+    jdkHome: input?.jdkHome?.trim() || fallback.jdkHome,
     httpPort: settlePort(input?.httpPort ?? fallback.httpPort, fallback.httpPort),
     debugPort: settlePort(input?.debugPort ?? fallback.debugPort, fallback.debugPort),
     vmOptions: input?.vmOptions ?? fallback.vmOptions,
@@ -97,18 +99,16 @@ function normalizeSpringBoot(
 
 function normalizeConfig(
   worktreeId: string,
-  rootPath: string,
-  model: MavenProjectModel | null,
-  input: JavaRunConfiguration
+  input: JavaRunConfiguration,
+  fallback: JavaRunConfiguration
 ): JavaRunConfiguration {
-  const fallback = defaultConfig(worktreeId, rootPath, model)
   return {
     worktreeId,
     activeTarget: input.activeTarget === 'spring-boot' ? 'spring-boot' : 'tomcat',
     name: input.name.trim() || fallback.name,
     modulePomPath: input.modulePomPath || fallback.modulePomPath,
     tomcatHome: input.tomcatHome.trim() || fallback.tomcatHome,
-    jdkHome: input.jdkHome?.trim() ?? fallback.jdkHome,
+    jdkHome: input.jdkHome?.trim() || fallback.jdkHome,
     contextPath: normalizeContextPath(input.contextPath),
     httpPort: settlePort(input.httpPort, fallback.httpPort),
     debugPort: settlePort(input.debugPort, fallback.debugPort),
@@ -136,9 +136,9 @@ export class JavaRunConfigStore {
     model: MavenProjectModel | null
   ): Promise<JavaRunConfiguration> {
     const stored = (await readAll())[worktreeId]
-    return stored
-      ? normalizeConfig(worktreeId, rootPath, model, stored)
-      : defaultConfig(worktreeId, rootPath, model)
+    const runtimes = await discoverJavaRuntimeDefaults()
+    const fallback = defaultConfig(worktreeId, rootPath, model, runtimes)
+    return stored ? normalizeConfig(worktreeId, stored, fallback) : fallback
   }
 
   async save(
@@ -147,7 +147,9 @@ export class JavaRunConfigStore {
     model: MavenProjectModel | null,
     input: JavaRunConfiguration
   ): Promise<JavaRunConfiguration> {
-    const config = normalizeConfig(worktreeId, rootPath, model, input)
+    const runtimes = await discoverJavaRuntimeDefaults()
+    const fallback = defaultConfig(worktreeId, rootPath, model, runtimes)
+    const config = normalizeConfig(worktreeId, input, fallback)
     const all = await readAll()
     all[worktreeId] = config
     const file = configPath()

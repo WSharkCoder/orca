@@ -13,6 +13,7 @@ export const javaToolingApi: JavaToolingApi = {
   saveMavenSettings: (args) => ipcRenderer.invoke('javaTooling:saveMavenSettings', args),
   runMavenGoal: (args) => ipcRenderer.invoke('javaTooling:runMavenGoal', args),
   getEnvironment: (args) => ipcRenderer.invoke('javaTooling:getEnvironment', args),
+  discoverRuntimes: (args) => ipcRenderer.invoke('javaTooling:discoverRuntimes', args),
   getRunConfiguration: (args) => ipcRenderer.invoke('javaTooling:getRunConfiguration', args),
   saveRunConfiguration: (args) => ipcRenderer.invoke('javaTooling:saveRunConfiguration', args),
   startRun: (args) => ipcRenderer.invoke('javaTooling:startRun', args),

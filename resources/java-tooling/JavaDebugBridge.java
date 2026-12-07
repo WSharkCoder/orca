@@ -646,9 +646,40 @@ public final class JavaDebugBridge {
               + ":"
               + escape(thread.name())
               + ":"
-              + (thread.isSuspended() ? "1" : "0"));
+              + (thread.isSuspended() ? "1" : "0")
+              + ":"
+              + threadStatus(thread)
+              + ":"
+              + escape(threadGroupName(thread)));
     }
     reply(id, "THREADS", String.join(",", rows));
+  }
+
+  private static String threadStatus(ThreadReference thread) {
+    switch (thread.status()) {
+      case ThreadReference.THREAD_STATUS_MONITOR:
+        return "MONITOR";
+      case ThreadReference.THREAD_STATUS_NOT_STARTED:
+        return "NOT_STARTED";
+      case ThreadReference.THREAD_STATUS_RUNNING:
+        return "RUNNING";
+      case ThreadReference.THREAD_STATUS_SLEEPING:
+        return "SLEEPING";
+      case ThreadReference.THREAD_STATUS_WAIT:
+        return "WAIT";
+      case ThreadReference.THREAD_STATUS_ZOMBIE:
+        return "ZOMBIE";
+      default:
+        return "UNKNOWN";
+    }
+  }
+
+  private static String threadGroupName(ThreadReference thread) {
+    try {
+      return thread.threadGroup().name();
+    } catch (Exception error) {
+      return "";
+    }
   }
 
   private void frames(String id, long threadId) throws Exception {

@@ -1,6 +1,7 @@
 import * as monaco from 'monaco-editor'
 import type { JavaDebugVariable } from '../../../../../shared/java-tooling/debug/java-debug-protocol'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
 
 const DEBUGGABLE_EXTENSIONS = new Set(['java', 'kt', 'groovy', 'gy', 'gvy'])
 
@@ -106,7 +107,11 @@ export function installMonacoBreakpointGlyphs(
             value:
               breakpoint.kind === 'method'
                 ? `Method breakpoint ${breakpoint.className ?? ''}.${breakpoint.methodName ?? ''}`
-                : `Breakpoint at ${sourceName(filePath)}:${breakpoint.line}`
+                : translate(
+                    'javaTooling.debug.lineBreakpointHover',
+                    'Breakpoint at {{location}} · Right-click the line number to add a method breakpoint',
+                    { location: `${sourceName(filePath)}:${breakpoint.line}` }
+                  )
           }
         }
       }))
@@ -161,6 +166,10 @@ export function installMonacoBreakpointGlyphs(
       targetType !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
       targetType !== monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS
     ) {
+      return
+    }
+    // Right-click opens the gutter menu; toggling here would silently remove a breakpoint.
+    if (!event.event.leftButton) {
       return
     }
     const line = event.target.position?.lineNumber

@@ -4,6 +4,14 @@ import { useJavaToolingPanel, type JavaToolingPanelState } from './use-java-tool
 
 const JAVA_LANGUAGES = new Set(['java', 'kotlin', 'groovy'])
 
+export type JavaDebugViewTab =
+  | 'threads'
+  | 'maven'
+  | 'server'
+  | 'catalina'
+  | 'localhost'
+  | 'environment'
+
 export type JavaToolingContextValue = JavaToolingPanelState & {
   enabled: boolean
   configDialogOpen: boolean
@@ -11,6 +19,8 @@ export type JavaToolingContextValue = JavaToolingPanelState & {
   openConfigDialog: () => void
   debugPanelOpen: boolean
   setDebugPanelOpen: (open: boolean) => void
+  debugView: JavaDebugViewTab
+  setDebugView: (view: JavaDebugViewTab) => void
   debugEvaluateOpen: boolean
   setDebugEvaluateOpen: (open: boolean) => void
   debugBreakpointsOpen: boolean
@@ -51,9 +61,13 @@ export function JavaToolingProvider({ children }: { children: ReactNode }): Reac
   // Resolving Maven is expensive, so a worktree joins the session on first Java use and stays enabled.
   const [activatedWorktrees, setActivatedWorktrees] = useState<Record<string, true>>({})
   const enabled = Boolean(activeWorktreeId && activatedWorktrees[activeWorktreeId])
-  const panel = useJavaToolingPanel(activeWorktreeId, rootPath, enabled)
   const [configDialogOpen, setConfigDialogOpen] = useState(false)
   const [debugPanelOpen, setDebugPanelOpen] = useState(false)
+  const [debugView, setDebugView] = useState<JavaDebugViewTab>('threads')
+  const panel = useJavaToolingPanel(activeWorktreeId, rootPath, enabled, () => {
+    setDebugPanelOpen(true)
+    setDebugView('maven')
+  })
   const [debugEvaluateOpen, setDebugEvaluateOpen] = useState(false)
   const [debugBreakpointsOpen, setDebugBreakpointsOpen] = useState(false)
 
@@ -227,12 +241,22 @@ export function JavaToolingProvider({ children }: { children: ReactNode }): Reac
       openConfigDialog: () => setConfigDialogOpen(true),
       debugPanelOpen,
       setDebugPanelOpen,
+      debugView,
+      setDebugView,
       debugEvaluateOpen,
       setDebugEvaluateOpen,
       debugBreakpointsOpen,
       setDebugBreakpointsOpen
     }),
-    [configDialogOpen, debugBreakpointsOpen, debugEvaluateOpen, debugPanelOpen, enabled, panel]
+    [
+      configDialogOpen,
+      debugBreakpointsOpen,
+      debugEvaluateOpen,
+      debugPanelOpen,
+      debugView,
+      enabled,
+      panel
+    ]
   )
   return <JavaToolingContext.Provider value={value}>{children}</JavaToolingContext.Provider>
 }

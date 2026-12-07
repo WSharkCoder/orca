@@ -1,8 +1,24 @@
 import type {
   JavaDebugFrame,
   JavaDebugThread,
+  JavaDebugThreadStatus,
   JavaDebugVariable
 } from '../../../shared/java-tooling/debug/java-debug-protocol'
+
+function threadStatus(value: string | undefined): JavaDebugThreadStatus {
+  switch (value) {
+    case 'MONITOR':
+    case 'NOT_STARTED':
+    case 'RUNNING':
+    case 'SLEEPING':
+    case 'WAIT':
+    case 'ZOMBIE':
+      return value
+    case undefined:
+    default:
+      return 'UNKNOWN'
+  }
+}
 
 export function unescape(value: string): string {
   return value
@@ -17,11 +33,13 @@ export function parseThreads(payload: string): JavaDebugThread[] {
     .split(',')
     .filter(Boolean)
     .map((row) => {
-      const [id, name, suspended] = row.split(':')
+      const [id, name, suspended, status, ...groupParts] = row.split(':')
       return {
         id: Number(id),
         name: unescape(name ?? ''),
-        suspended: suspended === '1'
+        suspended: suspended === '1',
+        status: threadStatus(status),
+        groupName: groupParts.length > 0 ? unescape(groupParts.join(':')) : undefined
       }
     })
 }

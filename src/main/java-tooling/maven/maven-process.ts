@@ -58,12 +58,15 @@ export type MavenProcessResult = {
   stderr: string
 }
 
+export type MavenOutputListener = (stream: 'stdout' | 'stderr', text: string) => void
+
 export async function runMaven(
   program: string,
   rootPath: string,
   args: readonly string[],
   settings?: MavenCommandSettings,
-  timeoutMs = 10 * 60 * 1000
+  timeoutMs = 10 * 60 * 1000,
+  onOutput?: MavenOutputListener
 ): Promise<MavenProcessResult> {
   const result = await runProcess(
     {
@@ -72,7 +75,9 @@ export async function runMaven(
       cwd: rootPath,
       timeoutMs,
       env: process.env,
-      maxOutputBytes: 4 * 1024 * 1024
+      maxOutputBytes: 4 * 1024 * 1024,
+      onStdout: onOutput ? (chunk) => onOutput('stdout', chunk.toString()) : undefined,
+      onStderr: onOutput ? (chunk) => onOutput('stderr', chunk.toString()) : undefined
     },
     'tail'
   )

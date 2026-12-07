@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { IdeaIcon } from '@/components/icons/IdeaIcon'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useJavaTooling } from '@/components/right-sidebar/java-tooling/java-tooling-context'
+import {
+  useJavaTooling,
+  type JavaDebugViewTab
+} from '@/components/right-sidebar/java-tooling/java-tooling-context'
 import { JavaBreakpointsDialog } from './JavaBreakpointsDialog'
 import { JavaDebugEnvironmentView } from './JavaDebugEnvironmentView'
 import { JavaDebugLogView } from './JavaDebugLogView'
@@ -13,10 +16,14 @@ import { JavaDebugThreadsView } from './JavaDebugThreadsView'
 import { DebugToolbarButton, JavaDebugToolbar } from './JavaDebugToolbar'
 import { JavaEvaluateDialog } from './JavaEvaluateDialog'
 
-type DebugViewTab = 'threads' | 'server' | 'catalina' | 'localhost' | 'environment'
-
-const VIEW_TABS: readonly { id: DebugViewTab; key: string; fallback: string; extra?: boolean }[] = [
+const VIEW_TABS: readonly {
+  id: JavaDebugViewTab
+  key: string
+  fallback: string
+  extra?: boolean
+}[] = [
   { id: 'threads', key: 'javaTooling.debug.threads', fallback: 'Threads & Variables' },
+  { id: 'maven', key: 'javaTooling.debug.maven', fallback: 'Maven' },
   { id: 'server', key: 'javaTooling.debug.server', fallback: 'Server' },
   {
     id: 'catalina',
@@ -39,7 +46,8 @@ const VIEW_TABS: readonly { id: DebugViewTab; key: string; fallback: string; ext
 export function JavaDebugDock(): React.JSX.Element | null {
   const t = useTranslate()
   const panel = useJavaTooling()
-  const [view, setView] = useState<DebugViewTab>('threads')
+  const view = panel.debugView
+  const setView = panel.setDebugView
   const open = panel.debugPanelOpen
   const debug = panel.debug
   const paused = debug.view.phase === 'paused'
@@ -57,12 +65,36 @@ export function JavaDebugDock(): React.JSX.Element | null {
   const visibleTabs = springBootTarget
     ? VIEW_TABS.filter((tab) => tab.id !== 'catalina' && tab.id !== 'localhost')
     : VIEW_TABS
+  const [dockHeight, setDockHeight] = useState(300)
+  const resize = useRef<{ startY: number; startHeight: number } | null>(null)
 
   useEffect(() => {
     if (paused) {
       setView('threads')
     }
-  }, [paused])
+  }, [paused, setView])
+
+  const beginResize = (event: React.PointerEvent<HTMLDivElement>): void => {
+    event.preventDefault()
+    resize.current = { startY: event.clientY, startHeight: dockHeight }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const updateResize = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const start = resize.current
+    if (!start) {
+      return
+    }
+    const next = start.startHeight + start.startY - event.clientY
+    setDockHeight(Math.min(Math.max(180, next), Math.max(180, window.innerHeight - 180)))
+  }
+
+  const endResize = (event: React.PointerEvent<HTMLDivElement>): void => {
+    resize.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
 
   const copyText = (text: string, label: string): void => {
     void window.api.ui
@@ -100,21 +132,44 @@ export function JavaDebugDock(): React.JSX.Element | null {
 
   return (
     <div
-      className="flex h-[300px] min-h-[180px] shrink-0 flex-col border-t border-border/70 bg-background"
+      className="relative flex min-h-[180px] max-h-[75vh] shrink-0 flex-col border-t border-border/70 bg-background"
+      style={{ height: dockHeight }}
       data-slot="java-debug-dock"
     >
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={t('javaTooling.debug.resizeDock', 'Resize debugger height')}
+        title={t('javaTooling.debug.resizeDock', 'Resize debugger height')}
+        className="absolute inset-x-0 -top-1 z-20 h-2 cursor-row-resize touch-none hover:bg-theme-accent/40"
+        onPointerDown={beginResize}
+        onPointerMove={updateResize}
+        onPointerUp={endResize}
+        onPointerCancel={endResize}
+        onDoubleClick={() => setDockHeight(300)}
+      />
       <div className="flex h-8 shrink-0 items-center gap-1 border-b border-border/60 bg-sidebar/50 px-2">
         <div className="flex h-6 items-center gap-1.5 rounded bg-accent px-2 text-[11px] text-foreground">
-          <IdeaIcon name="debug" size={13} />
-          {t('javaTooling.debug.tab', 'Debug')}
-          {paused ? <span className="size-1.5 rounded-full bg-status-success" /> : null}
+          <IdeaIcon name={view === 'maven' ? 'mavenProject' : 'debug'} size={13} />
+          {view === 'maven'
+            ? t('javaTooling.debug.maven', 'Maven')
+            : t('javaTooling.debug.tab', 'Debug')}
+          {paused && view !== 'maven' ? (
+            <span className="size-1.5 rounded-full bg-status-success" />
+          ) : null}
         </div>
         <span className="text-[11px] text-muted-foreground">
-          {paused
-            ? t('javaTooling.debug.paused', 'Paused')
-            : running
-              ? t('javaTooling.debug.runningShort', 'Running')
-              : t('javaTooling.debug.idle', 'No active session')}
+          {view === 'maven'
+            ? panel.mavenGoal
+              ? t('javaTooling.debug.mavenRunning', 'Running {{goal}}', {
+                  goal: panel.mavenGoal
+                })
+              : t('javaTooling.debug.mavenIdle', 'Build output')
+            : paused
+              ? t('javaTooling.debug.paused', 'Paused')
+              : running
+                ? t('javaTooling.debug.runningShort', 'Running')
+                : t('javaTooling.debug.idle', 'No active session')}
         </span>
         <span className="ml-auto flex items-center gap-0.5">
           <DebugToolbarButton
@@ -135,7 +190,7 @@ export function JavaDebugDock(): React.JSX.Element | null {
         </span>
       </div>
 
-      <JavaDebugToolbar onCopy={copyText} />
+      {view === 'maven' ? null : <JavaDebugToolbar onCopy={copyText} />}
 
       <div className="flex h-7 shrink-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden border-b border-border/60 px-2">
         {visibleTabs.map((tab) => (
@@ -166,10 +221,12 @@ export function JavaDebugDock(): React.JSX.Element | null {
         ) : view === 'threads' ? (
           paused || running ? (
             <JavaDebugThreadsView
+              threads={debug.view.threads}
               frames={debug.view.frames}
               variables={debug.view.variables}
+              selectedThreadId={selectedThread?.id ?? null}
               selectedFrameIndex={debug.view.selectedFrameIndex}
-              selectedThread={selectedThread}
+              onSelectThread={(threadId) => void debug.selectThread(threadId)}
               onSelectFrame={(frameIndex) => void debug.selectFrame(frameIndex)}
               onEvaluate={() => panel.setDebugEvaluateOpen(true)}
               onDropFrame={() => void debug.dropFrame()}
@@ -194,16 +251,27 @@ export function JavaDebugDock(): React.JSX.Element | null {
           <JavaDebugLogView
             text={panel.logs[view]}
             label={
-              view === 'catalina'
-                ? t('javaTooling.debug.catalina', 'Tomcat Catalina Log')
-                : view === 'localhost'
-                  ? t('javaTooling.debug.localhost', 'Tomcat Localhost Log')
-                  : t('javaTooling.debug.server', 'Server')
+              view === 'maven'
+                ? t('javaTooling.debug.maven', 'Maven')
+                : view === 'catalina'
+                  ? t('javaTooling.debug.catalina', 'Tomcat Catalina Log')
+                  : view === 'localhost'
+                    ? t('javaTooling.debug.localhost', 'Tomcat Localhost Log')
+                    : t('javaTooling.debug.server', 'Server')
             }
-            emptyMessage={t(
-              'javaTooling.output.empty',
-              'Run or debug the project to see Tomcat output here.'
-            )}
+            emptyMessage={
+              view === 'maven'
+                ? t('javaTooling.debug.mavenEmpty', 'Run a Maven goal to see build output here.')
+                : t(
+                    'javaTooling.output.empty',
+                    'Run or debug the project to see Tomcat output here.'
+                  )
+            }
+            hint={
+              view === 'maven'
+                ? t('javaTooling.debug.mavenLogHint', 'Maven build output · live')
+                : undefined
+            }
             onCopy={copyText}
             onClear={() => panel.clearLog(view)}
           />

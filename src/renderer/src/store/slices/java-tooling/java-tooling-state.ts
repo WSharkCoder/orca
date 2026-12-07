@@ -17,7 +17,7 @@ const MAX_RUN_LOG_CHARS = 200_000
 
 export type JavaRunLogs = Record<JavaRunLogSource, string>
 
-const EMPTY_RUN_LOGS: JavaRunLogs = { server: '', catalina: '', localhost: '' }
+const EMPTY_RUN_LOGS: JavaRunLogs = { server: '', catalina: '', localhost: '', maven: '' }
 
 export type JavaEditorCursor = { filePath: string; line: number }
 

@@ -1,5 +1,6 @@
 import type { MavenProjectModel } from '../maven/maven-project-model'
 import type { JavaMavenSettings } from '../maven/maven-settings'
+import type { JavaRuntimeCandidates } from '../run/java-runtime-candidate'
 import type {
   JavaRunConfiguration,
   JavaRunLogEvent,
@@ -55,6 +56,7 @@ export type JavaToolingApi = {
   ) => Promise<JavaMavenSettings>
   runMavenGoal: (args: JavaToolingWorkspace & { goal: string }) => Promise<JavaMavenGoalResult>
   getEnvironment: (args: JavaToolingWorkspace) => Promise<Record<string, string>>
+  discoverRuntimes: (args: JavaToolingWorkspace) => Promise<JavaRuntimeCandidates>
   getRunConfiguration: (args: JavaToolingWorkspace) => Promise<JavaRunConfiguration>
   saveRunConfiguration: (
     args: JavaToolingWorkspace & { config: JavaRunConfiguration }

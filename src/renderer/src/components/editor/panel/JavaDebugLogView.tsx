@@ -18,12 +18,14 @@ export function JavaDebugLogView({
   text,
   label,
   emptyMessage,
+  hint,
   onCopy,
   onClear
 }: {
   text: string
   label: string
   emptyMessage: string
+  hint?: string
   onCopy: (text: string, label: string) => void
   onClear: () => void
 }): React.JSX.Element {
@@ -70,7 +72,7 @@ export function JavaDebugLogView({
           </div>
         ) : (
           <span className="text-[9px] text-muted-foreground/70">
-            {t('javaTooling.debug.logHint', 'Tomcat output · timestamps preserved')}
+            {hint ?? t('javaTooling.debug.logHint', 'Tomcat output · timestamps preserved')}
           </span>
         )}
         <span className="ml-auto flex items-center gap-0.5">

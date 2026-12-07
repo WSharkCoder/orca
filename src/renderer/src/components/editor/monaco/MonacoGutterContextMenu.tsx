@@ -1,11 +1,13 @@
 import React from 'react'
 import type { IRange } from 'monaco-editor'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
-import { Copy, ExternalLink } from 'lucide-react'
+import { Copy, ExternalLink, SquareDashedMousePointer } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
@@ -18,6 +20,13 @@ import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manag
 import { useTranslate } from '@/i18n/use-translate'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getRemoteUrlLineRange } from '../contextual-copy/selection-copy'
+import { methodBreakpointAtCursor } from '../panel/java-breakpoint-target'
+
+const DEBUGGABLE_EXTENSIONS = new Set(['java', 'kt', 'groovy', 'gy', 'gvy'])
+
+function isDebuggable(filePath: string): boolean {
+  return DEBUGGABLE_EXTENSIONS.has(filePath.split('.').at(-1)?.toLowerCase() ?? '')
+}
 
 type MonacoGutterContextMenuProps = {
   open: boolean
@@ -45,6 +54,54 @@ export function MonacoGutterContextMenu({
   worktreeId
 }: MonacoGutterContextMenuProps): React.JSX.Element {
   const t = useTranslate()
+  const debuggable = Boolean(worktreeId) && isDebuggable(filePath)
+  const addLineBreakpoint = (): void => {
+    if (!worktreeId) {
+      return
+    }
+    useAppStore.getState().toggleJavaBreakpoint(worktreeId, {
+      kind: 'line',
+      filePath,
+      line,
+      sourceName: filePath.split(/[\\/]/).at(-1) ?? filePath,
+      enabled: true
+    })
+  }
+  const addMethodBreakpoint = async (): Promise<void> => {
+    if (!worktreeId) {
+      return
+    }
+    const state = useAppStore.getState()
+    const rootPath = state.getKnownWorktreeById(worktreeId)?.path ?? ''
+    if (!rootPath) {
+      return
+    }
+    const target = await methodBreakpointAtCursor({ worktreeId, rootPath, filePath, line })
+    if (!target) {
+      toast.error(
+        t('javaTooling.debug.gutterMethodMissing', 'Right-click a method declaration line.')
+      )
+      return
+    }
+    const exists = (state.javaBreakpointsByWorktree[worktreeId] ?? []).some(
+      (breakpoint) =>
+        breakpoint.kind === 'method' &&
+        breakpoint.className === target.className &&
+        breakpoint.methodName === target.methodName
+    )
+    if (exists) {
+      return
+    }
+    state.toggleJavaBreakpoint(worktreeId, {
+      kind: 'method',
+      filePath,
+      line: target.line,
+      sourceName: filePath.split(/[\\/]/).at(-1) ?? filePath,
+      className: target.className,
+      methodName: target.methodName,
+      enabled: true
+    })
+  }
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange} modal={false}>
       <DropdownMenuTrigger asChild>
@@ -126,6 +183,19 @@ export function MonacoGutterContextMenu({
           <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
           {t('auto.components.editor.MonacoGutterContextMenu.7b57b1b468', 'Copy Remote URL')}
         </DropdownMenuItem>
+        {debuggable ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={addLineBreakpoint}>
+              <SquareDashedMousePointer className="w-3.5 h-3.5 mr-1.5" />
+              {t('javaTooling.debug.gutterToggleLine', 'Toggle Line Breakpoint')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void addMethodBreakpoint()}>
+              <SquareDashedMousePointer className="w-3.5 h-3.5 mr-1.5 rotate-45" />
+              {t('javaTooling.debug.gutterAddMethod', 'Add Method Breakpoint')}
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

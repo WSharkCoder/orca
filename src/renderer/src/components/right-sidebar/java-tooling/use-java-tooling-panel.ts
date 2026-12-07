@@ -33,12 +33,13 @@ export type JavaToolingPanelState = {
 }
 
 const IDLE_STATUS: JavaRunStatus = { state: 'idle', mode: null }
-const EMPTY_LOGS: JavaRunLogs = { server: '', catalina: '', localhost: '' }
+const EMPTY_LOGS: JavaRunLogs = { server: '', catalina: '', localhost: '', maven: '' }
 
 export function useJavaToolingPanel(
   worktreeId: string | null,
   rootPath: string,
-  enabled = true
+  enabled = true,
+  onMavenGoalStart?: () => void
 ): JavaToolingPanelState {
   const model = useAppStore((state) =>
     worktreeId ? state.javaMavenModelByWorktree[worktreeId] : undefined
@@ -184,21 +185,20 @@ export function useJavaToolingPanel(
     if (!enabled || !worktreeId || !rootPath || mavenGoal) {
       return
     }
+    onMavenGoalStart?.()
     setMavenGoal(goal)
-    appendLog(worktreeId, 'server', `\n$ mvn ${goal}\n`)
+    appendLog(worktreeId, 'maven', `\n$ mvn ${goal}\n`)
     try {
       const result = await window.api.javaTooling.runMavenGoal({ worktreeId, rootPath, goal })
-      const output = `${result.stdout}${result.stderr}`.trim()
-      if (output) {
-        appendLog(worktreeId, 'server', `${output}\n`)
-      }
       if (result.code === 0) {
         toast.success(t('javaTooling.maven.goalFinished', 'Maven {{goal}} finished', { goal }))
       } else {
         toast.error(t('javaTooling.maven.goalFailed', 'Maven {{goal}} failed', { goal }))
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      const message = error instanceof Error ? error.message : String(error)
+      appendLog(worktreeId, 'maven', `\n${message}\n`)
+      toast.error(message)
     }
     setMavenGoal(null)
   }

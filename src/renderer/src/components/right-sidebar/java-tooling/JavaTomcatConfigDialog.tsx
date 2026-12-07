@@ -5,6 +5,7 @@ import type {
   JavaSpringBootConfiguration
 } from '../../../../../shared/java-tooling/run/java-run-configuration'
 import type { JavaMavenSettings } from '../../../../../shared/java-tooling/maven/maven-settings'
+import type { JavaRuntimeCandidates } from '../../../../../shared/java-tooling/run/java-runtime-candidate'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { IdeaIcon } from '@/components/icons/IdeaIcon'
 import { Button } from '@/components/ui/button'
@@ -53,6 +54,7 @@ export function JavaTomcatConfigDialog(): React.JSX.Element | null {
   const [envRows, setEnvRows] = useState<JavaConfigEnvironmentRow[]>([])
   const [springEnvRows, setSpringEnvRows] = useState<JavaConfigEnvironmentRow[]>([])
   const [mavenDraft, setMavenDraft] = useState<JavaMavenSettings | null>(null)
+  const [runtimes, setRuntimes] = useState<JavaRuntimeCandidates>({ jdks: [], tomcats: [] })
   const [ports, setPorts] = useState({
     tomcatHttp: '',
     tomcatDebug: '',
@@ -91,6 +93,10 @@ export function JavaTomcatConfigDialog(): React.JSX.Element | null {
         .getMavenSettings({ worktreeId: panel.worktreeId, rootPath: panel.rootPath })
         .then(setMavenDraft)
         .catch(() => setMavenDraft(null))
+      void window.api.javaTooling
+        .discoverRuntimes({ worktreeId: panel.worktreeId, rootPath: panel.rootPath })
+        .then(setRuntimes)
+        .catch(() => setRuntimes({ jdks: [], tomcats: [] }))
     }
   }, [panel.config, panel.configDialogOpen, panel.rootPath, panel.worktreeId])
 
@@ -329,6 +335,8 @@ export function JavaTomcatConfigDialog(): React.JSX.Element | null {
                       onBrowseTomcat={() => void browseTomcat()}
                       onBrowseJdk={() => void browseJdk()}
                       module={module}
+                      tomcatCandidates={runtimes.tomcats}
+                      jdkCandidates={runtimes.jdks}
                     />
                   ) : (
                     <JavaTomcatSecondaryTabs
@@ -371,6 +379,7 @@ export function JavaTomcatConfigDialog(): React.JSX.Element | null {
                   pickingJdk={pickingJdk}
                   onBrowseJdk={() => void browseJdk()}
                   module={module}
+                  jdkCandidates={runtimes.jdks}
                 />
               </div>
             ) : null}

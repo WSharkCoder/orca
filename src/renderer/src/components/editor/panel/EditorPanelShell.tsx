@@ -15,6 +15,7 @@ import type { ArtifactWriteRequest } from '../../../../../shared/artifacts/artif
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { EditorReloadUi } from '../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
 import { JavaDebugDock } from './JavaDebugDock'
+import { useJavaTooling } from '@/components/right-sidebar/java-tooling/java-tooling-context'
 
 const JAVA_LANGUAGES = new Set(['java', 'kotlin', 'groovy'])
 
@@ -101,6 +102,7 @@ export function EditorPanelShell({
   onRenameConfirm,
   markdownAnnotationsEnabled
 }: EditorPanelShellProps): JSX.Element {
+  const javaTooling = useJavaTooling()
   return (
     <div ref={panelRef} className="flex flex-col flex-1 min-w-0 min-h-0">
       {shouldShowEditorPanelHeader(activeFile, model.isCombinedDiff) && (
@@ -175,7 +177,10 @@ export function EditorPanelShell({
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         />
       </Suspense>
-      {!model.isDiffSurface && JAVA_LANGUAGES.has(activeFile.language) ? <JavaDebugDock /> : null}
+      {!model.isDiffSurface &&
+      (JAVA_LANGUAGES.has(activeFile.language) || javaTooling.debugPanelOpen) ? (
+        <JavaDebugDock />
+      ) : null}
       <UntitledFileRenameDialog
         open={renameDialogFile !== null}
         currentName={renameDialogFile?.relativePath ?? ''}

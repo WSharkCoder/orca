@@ -63,6 +63,7 @@ export function createWebJavaToolingApi(): JavaToolingApi {
         )
       ),
     getRunConfiguration: (args) => Promise.resolve(defaultConfig(args.worktreeId)),
+    discoverRuntimes: () => Promise.resolve({ jdks: [], tomcats: [] }),
     saveRunConfiguration: (args) => Promise.resolve(args.config),
     getEnvironment: () => Promise.resolve({}),
     startRun: () => Promise.resolve(failedStatus()),

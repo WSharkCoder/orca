@@ -40,7 +40,7 @@ export type JavaRunStatus = {
   debugPort?: number
 }
 
-export type JavaRunLogSource = 'server' | 'catalina' | 'localhost'
+export type JavaRunLogSource = 'server' | 'catalina' | 'localhost' | 'maven'
 
 export type JavaRunLogEvent = {
   worktreeId: string

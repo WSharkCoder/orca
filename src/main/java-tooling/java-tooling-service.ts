@@ -16,11 +16,13 @@ import type {
   JavaDebugCommandResult,
   JavaMavenGoalResult
 } from '../../shared/java-tooling/protocol/java-tooling-protocol'
+import type { JavaRuntimeCandidates } from '../../shared/java-tooling/run/java-runtime-candidate'
 import { JavaDebugSession } from './debug/java-debug-session'
 import { MavenClassReloader } from './debug/maven-class-reload'
 import { MavenProjectResolver } from './maven/maven-project-resolver'
 import { resolveMavenProgram, runMaven } from './maven/maven-process'
 import { JavaRunConfigStore } from './run/java-run-config-store'
+import { discoverJavaRuntimes } from './run/java-runtime-discovery'
 import { JavaMavenSettingsStore } from './maven/maven-settings-store'
 import { TomcatRunManager } from './run/tomcat-run-manager'
 import { SpringBootRunManager } from './run/spring-boot-run-manager'
@@ -84,12 +86,23 @@ export class JavaToolingService {
     const pomPath = model?.pomPath ?? path.join(rootPath, 'pom.xml')
     const settings = await this.mavenSettings.get(worktreeId)
     const program = await resolveMavenProgram(rootPath, settings)
-    const result = await runMaven(program, rootPath, ['-f', pomPath, goal], settings)
+    const result = await runMaven(
+      program,
+      rootPath,
+      ['-f', pomPath, goal],
+      settings,
+      undefined,
+      (stream, text) => this.emitLog({ worktreeId, stream, source: 'maven', text })
+    )
     return { code: result.code, stdout: result.stdout, stderr: result.stderr }
   }
 
   async getRunConfiguration(worktreeId: string, rootPath: string): Promise<JavaRunConfiguration> {
     return this.configs.get(worktreeId, rootPath, this.maven.get(worktreeId))
+  }
+
+  async discoverRuntimes(): Promise<JavaRuntimeCandidates> {
+    return discoverJavaRuntimes()
   }
 
   async saveRunConfiguration(

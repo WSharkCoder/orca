@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, Filter, Pause, Play } from 'lucide-react'
 import type {
   JavaDebugFrame,
   JavaDebugThread,
@@ -7,8 +7,15 @@ import type {
 } from '../../../../../shared/java-tooling/debug/java-debug-protocol'
 import { IdeaIcon } from '@/components/icons/IdeaIcon'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isLibraryFrame } from '../../right-sidebar/java-tooling/java-debug-frame-filter'
 
 function displayValue(value: string): string {
   const reference = /^([\w.$]+) @(\d+)$/.exec(value)
@@ -28,29 +35,124 @@ function typeBadge(typeName: string): { label: string; className: string } {
   return { label: 'C', className: 'bg-theme-accent/15 text-theme-accent' }
 }
 
+function splitClassName(className: string): { simpleName: string; packageName: string } {
+  const separator = className.lastIndexOf('.')
+  return separator === -1
+    ? { simpleName: className, packageName: '' }
+    : {
+        simpleName: className.slice(separator + 1),
+        packageName: className.slice(0, separator)
+      }
+}
+
+function methodLabel(frame: JavaDebugFrame): string {
+  return frame.methodName === '<init>'
+    ? (frame.className.split('.').at(-1) ?? frame.methodName)
+    : frame.methodName
+}
+
+function threadLabel(thread: JavaDebugThread): string {
+  const group = thread.groupName ? ` in group "${thread.groupName}"` : ''
+  return `"${thread.name}"@${thread.id}${group}: ${thread.status}`
+}
+
+function ThreadStatusIcon({ suspended }: { suspended: boolean }): React.JSX.Element {
+  return suspended ? (
+    <Pause className="size-2.5 shrink-0 fill-status-warning text-status-warning" />
+  ) : (
+    <Play className="size-2.5 shrink-0 fill-status-success text-status-success" />
+  )
+}
+
+function FrameRow({
+  frame,
+  selected,
+  onSelect
+}: {
+  frame: JavaDebugFrame
+  selected: boolean
+  onSelect: () => void
+}): React.JSX.Element {
+  const library = isLibraryFrame(frame)
+  const { simpleName, packageName } = splitClassName(frame.className)
+  return (
+    <button
+      type="button"
+      title={`${frame.className}.${frame.methodName} (${frame.sourceName}:${frame.line})`}
+      onClick={onSelect}
+      className={cn(
+        'flex h-[21px] w-full items-center px-2 text-left text-[10px] hover:bg-accent/50',
+        selected && 'bg-accent text-foreground'
+      )}
+    >
+      <span className="w-4 shrink-0" />
+      <span className="min-w-0 truncate">
+        <span
+          className={cn(
+            selected ? 'text-foreground' : library ? 'text-muted-foreground' : 'text-foreground/90'
+          )}
+        >
+          {methodLabel(frame)}:{frame.line}, {simpleName}
+        </span>
+        {packageName ? (
+          <span className="italic text-muted-foreground/70"> ({packageName})</span>
+        ) : null}
+      </span>
+    </button>
+  )
+}
+
 export function JavaDebugThreadsView({
+  threads,
   frames,
   variables,
+  selectedThreadId,
   selectedFrameIndex,
-  selectedThread,
+  onSelectThread,
   onSelectFrame,
   onEvaluate,
   onDropFrame,
   onCopy
 }: {
+  threads: JavaDebugThread[]
   frames: JavaDebugFrame[]
   variables: JavaDebugVariable[]
+  selectedThreadId: number | null
   selectedFrameIndex: number
-  selectedThread: JavaDebugThread | undefined
+  onSelectThread: (threadId: number) => void
   onSelectFrame: (frameIndex: number) => void
   onEvaluate: () => void
   onDropFrame: () => void
   onCopy: (text: string, label: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [showHidden, setShowHidden] = useState(false)
-  const selected = frames.find((frame) => frame.index === selectedFrameIndex) ?? frames[0]
-  const hidden = frames.filter((frame) => frame.index !== selected?.index)
+  const [hideLibraries, setHideLibraries] = useState(true)
+  const selectedThread = threads.find((thread) => thread.id === selectedThreadId) ?? threads[0]
+  type FrameListRow =
+    | { kind: 'frame'; frame: JavaDebugFrame }
+    | { kind: 'hidden'; count: number; anchor: number }
+  const frameRows: FrameListRow[] = []
+  if (hideLibraries) {
+    let hidden = 0
+    let anchor = 0
+    frames.forEach((frame, index) => {
+      if (index === 0 || !isLibraryFrame(frame)) {
+        if (hidden > 0) {
+          frameRows.push({ kind: 'hidden', count: hidden, anchor })
+          hidden = 0
+        }
+        frameRows.push({ kind: 'frame', frame })
+      } else {
+        hidden += 1
+        anchor = frame.index
+      }
+    })
+    if (hidden > 0) {
+      frameRows.push({ kind: 'hidden', count: hidden, anchor })
+    }
+  } else {
+    frameRows.push(...frames.map((frame) => ({ kind: 'frame' as const, frame })))
+  }
   const copyVariables = (): void => {
     onCopy(
       variables.map((variable) => `${variable.name} = ${displayValue(variable.value)}`).join('\n'),
@@ -60,15 +162,56 @@ export function JavaDebugThreadsView({
 
   return (
     <div className="flex h-full min-h-0">
-      <div className="scrollbar-sleek flex w-[39%] min-w-[220px] max-w-[360px] shrink-0 flex-col overflow-auto border-r border-border/60 bg-background/40">
-        <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/60 px-2 text-[10px] text-muted-foreground">
-          <span className="size-1.5 rounded-full bg-status-success" />
-          <span className="min-w-0 flex-1 truncate">
-            {selectedThread?.name ?? t('javaTooling.debug.mainThread', 'main')}
-          </span>
-          <span className="rounded border border-status-success-border px-1 text-[8px] uppercase tracking-wide text-status-success">
-            {t('javaTooling.debug.runningShort', 'Running')}
-          </span>
+      <div className="flex w-[39%] min-w-[240px] max-w-[420px] shrink-0 flex-col border-r border-border/60 bg-background/40">
+        <div className="flex h-7 shrink-0 items-center gap-0.5 border-b border-border/60 px-1">
+          {selectedThread ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded px-1 text-left text-[10px] hover:bg-accent/50"
+                  title={threadLabel(selectedThread)}
+                >
+                  <ThreadStatusIcon suspended={selectedThread.suspended} />
+                  <span className="min-w-0 truncate text-foreground">
+                    {threadLabel(selectedThread)}
+                  </span>
+                  <ChevronDown className="ml-auto size-3 shrink-0 text-muted-foreground" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-[380px] max-w-[70vw]">
+                {threads.map((thread) => (
+                  <DropdownMenuItem key={thread.id} onSelect={() => onSelectThread(thread.id)}>
+                    <span className="flex min-w-0 items-center gap-1.5 text-[10px]">
+                      <ThreadStatusIcon suspended={thread.suspended} />
+                      <span className="truncate">{threadLabel(thread)}</span>
+                    </span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <span className="px-1 text-[10px] text-muted-foreground">
+              {t('javaTooling.debug.mainThread', 'main')}
+            </span>
+          )}
+          <Button
+            size="icon-xs"
+            variant={hideLibraries ? 'secondary' : 'ghost'}
+            aria-label={
+              hideLibraries
+                ? t('javaTooling.debug.showAllFrames', 'Show All Frames')
+                : t('javaTooling.debug.hideLibraries', 'Hide Frames from Libraries')
+            }
+            title={
+              hideLibraries
+                ? t('javaTooling.debug.showAllFrames', 'Show All Frames')
+                : t('javaTooling.debug.hideLibraries', 'Hide Frames from Libraries')
+            }
+            onClick={() => setHideLibraries((current) => !current)}
+          >
+            <Filter className="size-3" />
+          </Button>
           <Button
             size="icon-xs"
             variant="ghost"
@@ -79,66 +222,38 @@ export function JavaDebugThreadsView({
           >
             <IdeaIcon name="popFrame" size={12} />
           </Button>
-          <Search className="size-2.5" />
         </div>
-        {selected ? (
-          <button
-            type="button"
-            className="mx-1 mt-1 flex items-start gap-1.5 rounded bg-accent px-2 py-1.5 text-left"
-            onClick={() => onSelectFrame(selected.index)}
-          >
-            <ChevronRight className="mt-0.5 size-3 shrink-0 text-theme-accent" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[10px] text-foreground">
-                {selected.methodName}:<b>{selected.line}</b> {selected.className.split('.').at(-1)}
-              </span>
-              <span className="mt-0.5 block truncate text-[9px] text-muted-foreground">
-                {selected.className}
-              </span>
-            </span>
-          </button>
-        ) : (
-          <div className="px-2 py-2 text-[10px] text-muted-foreground">
-            {t('javaTooling.debug.noFrames', 'No frames available.')}
-          </div>
-        )}
-        {hidden.length > 0 ? (
-          <button
-            type="button"
-            className="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/60 px-2 text-left text-[9px] text-muted-foreground hover:bg-accent/40"
-            onClick={() => setShowHidden((current) => !current)}
-          >
-            {showHidden ? (
-              <ChevronDown className="size-2.5" />
-            ) : (
-              <ChevronRight className="size-2.5" />
-            )}
-            {t('javaTooling.debug.hiddenFrames', '{{count}} hidden frames', {
-              count: hidden.length
-            })}
-          </button>
-        ) : null}
-        {showHidden
-          ? hidden.map((frame) => (
-              <button
-                key={frame.index}
-                type="button"
-                className={cn(
-                  'flex flex-col items-start rounded px-2 py-1 text-left text-[10px] hover:bg-accent',
-                  frame.index === selectedFrameIndex && 'bg-accent'
-                )}
-                onClick={() => onSelectFrame(frame.index)}
-              >
-                <span className="max-w-full truncate text-foreground">
-                  {frame.className}.{frame.methodName}
-                </span>
-                <span className="max-w-full truncate text-muted-foreground">
-                  {frame.sourceName}:{frame.line}
-                </span>
-              </button>
-            ))
-          : null}
-        <div className="mt-auto flex h-6 shrink-0 items-center border-t border-border/60 px-2 text-[9px] text-muted-foreground">
+        <div className="scrollbar-sleek min-h-0 flex-1 overflow-auto py-0.5">
+          {frames.length === 0 ? (
+            <div className="px-2 py-2 text-[10px] text-muted-foreground">
+              {t('javaTooling.debug.noFrames', 'No frames available.')}
+            </div>
+          ) : (
+            frameRows.map((row) =>
+              row.kind === 'frame' ? (
+                <FrameRow
+                  key={`frame:${row.frame.index}`}
+                  frame={row.frame}
+                  selected={row.frame.index === selectedFrameIndex}
+                  onSelect={() => onSelectFrame(row.frame.index)}
+                />
+              ) : (
+                <button
+                  key={`hidden:${row.anchor}`}
+                  type="button"
+                  className="flex h-[21px] w-full items-center px-2 text-left text-[10px] text-muted-foreground hover:bg-accent/40"
+                  onClick={() => setHideLibraries(false)}
+                >
+                  <span className="w-4 shrink-0" />
+                  {t('javaTooling.debug.hiddenFrames', '{{count}} hidden frames', {
+                    count: row.count
+                  })}
+                </button>
+              )
+            )
+          )}
+        </div>
+        <div className="flex h-6 shrink-0 items-center border-t border-border/60 px-2 text-[9px] text-muted-foreground">
           {t('javaTooling.debug.selectFrameHint', 'Select a frame to inspect its variables')}
         </div>
       </div>
@@ -188,32 +303,34 @@ export function JavaDebugThreadsView({
               return (
                 <div
                   key={`${variable.name}:${variable.typeName}`}
-                  className="group grid grid-cols-[13px_minmax(0,1fr)_auto] items-center gap-1.5 px-2 py-1 font-mono text-[10px] hover:bg-accent/40"
+                  className="group flex h-6 items-center gap-1.5 px-2 font-mono text-[10px] hover:bg-accent/40"
                 >
+                  <ChevronRight className="size-2.5 shrink-0 text-transparent" />
                   <span
                     className={cn(
-                      'flex size-3 items-center justify-center rounded text-[7px] font-bold',
+                      'flex size-3 shrink-0 items-center justify-center rounded text-[7px] font-bold',
                       badge.className
                     )}
                   >
                     {badge.label}
                   </span>
-                  <span className="min-w-0 truncate text-foreground">
-                    <span className="text-foreground/90">{variable.name}</span>
+                  <span
+                    className="min-w-0 truncate"
+                    title={`${variable.typeName} · ${variable.value}`}
+                  >
+                    <span className="text-foreground">{variable.name}</span>
                     <span className="text-muted-foreground/60"> = </span>
-                    <span className="text-muted-foreground" title={variable.typeName}>
-                      {displayValue(variable.value)}
-                    </span>
+                    <span className="text-muted-foreground">{displayValue(variable.value)}</span>
                   </span>
                   <button
                     type="button"
-                    className="opacity-0 group-hover:opacity-100"
+                    className="ml-auto opacity-0 group-hover:opacity-100"
                     aria-label={t('javaTooling.debug.copyVariable', 'Copy variable')}
                     onClick={() =>
                       onCopy(`${variable.name} = ${displayValue(variable.value)}`, variable.name)
                     }
                   >
-                    <IdeaIcon name="copy" size={11} />
+                    <Copy className="size-3 text-muted-foreground" />
                   </button>
                 </div>
               )

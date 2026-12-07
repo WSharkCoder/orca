@@ -29,10 +29,21 @@ export type JavaDebugEvent =
     }
   | { type: 'disconnected' }
 
+export type JavaDebugThreadStatus =
+  | 'MONITOR'
+  | 'NOT_STARTED'
+  | 'RUNNING'
+  | 'SLEEPING'
+  | 'UNKNOWN'
+  | 'WAIT'
+  | 'ZOMBIE'
+
 export type JavaDebugThread = {
   id: number
   name: string
   suspended: boolean
+  status: JavaDebugThreadStatus
+  groupName?: string
 }
 
 export type JavaDebugFrame = {

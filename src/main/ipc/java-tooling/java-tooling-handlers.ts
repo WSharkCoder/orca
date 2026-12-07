@@ -26,6 +26,7 @@ const JAVA_TOOLING_CHANNELS = [
   'javaTooling:saveMavenSettings',
   'javaTooling:runMavenGoal',
   'javaTooling:getEnvironment',
+  'javaTooling:discoverRuntimes',
   'javaTooling:getRunConfiguration',
   'javaTooling:saveRunConfiguration',
   'javaTooling:startRun',
@@ -146,6 +147,10 @@ export function registerJavaToolingHandlers(store: Store): void {
         return getService().getEnvironment(args.worktreeId, rootPath)
       }
     )
+    ipc.handle('javaTooling:discoverRuntimes', async (_event, args: JavaToolingWorkspace) => {
+      authorizedRoot(store, args)
+      return getService().discoverRuntimes()
+    })
     ipc.handle(
       'javaTooling:runMavenGoal',
       async (_event, args: JavaToolingWorkspace & { goal: string }) => {

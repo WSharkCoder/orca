@@ -1,14 +1,14 @@
-import { FolderOpen, Loader2 } from 'lucide-react'
 import type { MavenProjectModel } from '../../../../../shared/java-tooling/maven/maven-project-model'
 import type { JavaRunConfiguration } from '../../../../../shared/java-tooling/run/java-run-configuration'
+import type { JavaRuntimeCandidate } from '../../../../../shared/java-tooling/run/java-runtime-candidate'
 import { IdeaIcon } from '@/components/icons/IdeaIcon'
-import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   JavaConfigEnvironmentEditor,
   type JavaConfigEnvironmentRow
 } from './JavaConfigEnvironmentEditor'
 import { JavaConfigField, javaConfigInputClass } from './JavaConfigField'
+import { JavaRuntimePathField } from './JavaRuntimePathField'
 
 export function JavaTomcatConfigForm({
   draft,
@@ -23,7 +23,9 @@ export function JavaTomcatConfigForm({
   pickingJdk,
   onBrowseTomcat,
   onBrowseJdk,
-  module
+  module,
+  tomcatCandidates,
+  jdkCandidates
 }: {
   draft: JavaRunConfiguration
   update: <Key extends keyof JavaRunConfiguration>(
@@ -41,6 +43,8 @@ export function JavaTomcatConfigForm({
   onBrowseTomcat: () => void
   onBrowseJdk: () => void
   module: MavenProjectModel['modules'][number] | undefined
+  tomcatCandidates: JavaRuntimeCandidate[]
+  jdkCandidates: JavaRuntimeCandidate[]
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -53,48 +57,29 @@ export function JavaTomcatConfigForm({
         />
       </JavaConfigField>
       <JavaConfigField label={t('javaTooling.tomcat.home', 'Tomcat home')}>
-        <div className="flex min-w-0 items-center gap-2">
-          <input
-            className={javaConfigInputClass}
-            value={draft.tomcatHome}
-            placeholder={t('javaTooling.tomcat.homePlaceholder', 'CATALINA_HOME or install path')}
-            onChange={(event) => update('tomcatHome', event.target.value)}
-          />
-          <Button
-            size="toolbar"
-            variant="outline"
-            onClick={onBrowseTomcat}
-            disabled={pickingTomcat}
-          >
-            {pickingTomcat ? (
-              <Loader2 className="animate-spin" />
-            ) : (
-              <FolderOpen className="size-3.5" />
-            )}
-            {t('javaTooling.config.browse', 'Browse')}
-          </Button>
-        </div>
+        <JavaRuntimePathField
+          value={draft.tomcatHome}
+          placeholder={t('javaTooling.tomcat.homePlaceholder', 'CATALINA_HOME or install path')}
+          candidates={tomcatCandidates}
+          picking={pickingTomcat}
+          onBrowse={onBrowseTomcat}
+          onChange={(value) => update('tomcatHome', value)}
+        />
       </JavaConfigField>
       <JavaConfigField label={t('javaTooling.config.jre', 'JRE')}>
-        <div className="flex min-w-0 items-center gap-2">
-          <input
-            className={javaConfigInputClass}
-            value={draft.jdkHome ?? ''}
-            placeholder={t('javaTooling.config.jdkDefault', 'Default (project JDK)')}
-            onChange={(event) => update('jdkHome', event.target.value)}
-          />
-          <Button size="toolbar" variant="outline" onClick={onBrowseJdk} disabled={pickingJdk}>
-            {pickingJdk ? (
-              <Loader2 className="animate-spin" />
-            ) : (
-              <FolderOpen className="size-3.5" />
-            )}
-            {t('javaTooling.config.browse', 'Browse')}
-          </Button>
-          <span className="shrink-0 text-[9px] text-muted-foreground">
-            {t('javaTooling.config.tomcatVersion', 'Apache Tomcat 10.1+')}
-          </span>
-        </div>
+        <JavaRuntimePathField
+          value={draft.jdkHome ?? ''}
+          placeholder={t('javaTooling.config.jdkDefault', 'Default (project JDK)')}
+          candidates={jdkCandidates}
+          picking={pickingJdk}
+          onBrowse={onBrowseJdk}
+          onChange={(value) => update('jdkHome', value)}
+          suffix={
+            <span className="shrink-0 text-[9px] text-muted-foreground">
+              {t('javaTooling.config.tomcatVersion', 'Apache Tomcat 10.1+')}
+            </span>
+          }
+        />
       </JavaConfigField>
       <div className="grid grid-cols-2 gap-3">
         <JavaConfigField label={t('javaTooling.tomcat.contextPath', 'Context path')}>
